@@ -1,0 +1,72 @@
+@import "tailwindcss";
+
+:root {
+  --background: #09090b;
+  --foreground: #f4f4f5;
+  --gold: #c9a962;
+  --gold-light: #e8d5a3;
+  --glass: rgba(255, 255, 255, 0.1);
+  --glass-border: rgba(255, 255, 255, 0.2);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-luxury-gold: var(--gold);
+  --color-luxury-gold-light: var(--gold-light);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+@layer components {
+  .glass-panel {
+    @apply border border-white/25 bg-zinc-900/85 backdrop-blur-md;
+  }
+
+  .glass-button {
+    @apply flex flex-col items-center justify-center rounded-full border border-white/20 bg-white/10 text-zinc-100 backdrop-blur-md transition-all duration-300 hover:scale-105 hover:border-white/30 hover:bg-white/15 active:scale-95;
+  }
+
+  .luxury-gradient-overlay {
+    background: linear-gradient(
+      180deg,
+      rgba(9, 9, 11, 0.55) 0%,
+      transparent 28%,
+      transparent 52%,
+      rgba(9, 9, 11, 0.92) 100%
+    );
+  }
+}
+
+html,
+body {
+  min-height: 100%;
+  background: #020617;
+  color: #f4f4f5;
+  font-family: var(--font-geist-sans), system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+
+/* スナップスクロールの滑らかさ */
+.feed-scroll {
+  scroll-behavior: smooth;
+  -webkit-overflow-scrolling: touch;
+}
+
+.feed-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.feed-scroll {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* 購入シート：PCでは中央モーダル（下スライドを無効化） */
+@media (min-width: 640px) {
+  .purchase-sheet[data-open="true"] {
+    transform: translateY(0) !important;
+  }
+}

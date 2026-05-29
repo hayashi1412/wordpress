@@ -1,0 +1,7 @@
+; SSL 証明書エラーが出る環境向け（pip.ini を以下にコピー）
+; 配置先: %APPDATA%\pip\pip.ini  または  backend\.venv\pip.ini
+;
+; [global]
+; trusted-host = pypi.org
+;                pypi.python.org
+;                files.pythonhosted.org
