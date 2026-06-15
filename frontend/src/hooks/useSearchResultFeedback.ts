@@ -46,7 +46,7 @@ export function scrollToSearchResults(resultRef: RefObject<HTMLElement | null>) 
  * 結果リスト先頭へスクロール・ハイライト・見出しフォーカスを行う。
  */
 export function useSearchResultFeedback(triggerKey: string, ready: boolean) {
-  const resultRef = useRef<HTMLElement>(null);
+  const resultRef = useRef<HTMLDivElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [highlighted, setHighlighted] = useState(false);
   const isInitial = useRef(true);
