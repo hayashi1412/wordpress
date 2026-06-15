@@ -9,6 +9,7 @@ class LoginRequest(BaseModel):
 class WordPressLoginResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
+    user_id: int | None = None
     user_email: str | None = None
     user_display_name: str | None = None
     user_nicename: str | None = None

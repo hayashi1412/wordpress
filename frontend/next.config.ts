@@ -6,7 +6,17 @@ const FASTAPI_ORIGIN =
 /** Capacitor 向け静的エクスポート（npm run build:cap） */
 const isCapacitorBuild = process.env.CAPACITOR === "1";
 
+/** ngrok 等で dev サーバーを外部公開するときの Origin 許可（Next.js 16+） */
+const allowedDevOrigins = [
+  "*.ngrok-free.dev",
+  "*.ngrok-free.app",
+  ...(process.env.ALLOWED_DEV_ORIGINS?.split(",")
+    .map((origin) => origin.trim())
+    .filter(Boolean) ?? []),
+];
+
 const nextConfig: NextConfig = {
+  allowedDevOrigins,
   ...(isCapacitorBuild
     ? {
         output: "export",
@@ -29,6 +39,14 @@ const nextConfig: NextConfig = {
               destination: `${FASTAPI_ORIGIN}/api/products/upload`,
             },
             {
+              source: "/api/product-categories",
+              destination: `${FASTAPI_ORIGIN}/api/product-categories`,
+            },
+            {
+              source: "/api/product-tags",
+              destination: `${FASTAPI_ORIGIN}/api/product-tags`,
+            },
+            {
               source: "/api/checkout",
               destination: `${FASTAPI_ORIGIN}/api/checkout`,
             },
@@ -39,6 +57,30 @@ const nextConfig: NextConfig = {
             {
               source: "/api/auth/:path*",
               destination: `${FASTAPI_ORIGIN}/api/auth/:path*`,
+            },
+            {
+              source: "/api/shops/:path*",
+              destination: `${FASTAPI_ORIGIN}/api/shops/:path*`,
+            },
+            {
+              source: "/api/interactions/:path*",
+              destination: `${FASTAPI_ORIGIN}/api/interactions/:path*`,
+            },
+            {
+              source: "/api/inbox",
+              destination: `${FASTAPI_ORIGIN}/api/inbox`,
+            },
+            {
+              source: "/api/user-messages/:path*",
+              destination: `${FASTAPI_ORIGIN}/api/user-messages/:path*`,
+            },
+            {
+              source: "/api/notifications/:path*",
+              destination: `${FASTAPI_ORIGIN}/api/notifications/:path*`,
+            },
+            {
+              source: "/api/users/:path*",
+              destination: `${FASTAPI_ORIGIN}/api/users/:path*`,
             },
             {
               source: "/api/v1/:path*",

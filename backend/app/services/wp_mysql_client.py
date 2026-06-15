@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import logging
+from html import unescape
 from typing import Any
-from urllib.parse import urlparse
 
-from app.services.feed_mapper import RawProduct, strip_html
+from app.core.config import settings
+from app.services.feed_mapper import RawProduct, normalize_product_description
+from app.utils.mysql_conn import parse_mysql_url
+from app.utils.unicode_debug import log_unicode_sample
 
 logger = logging.getLogger(__name__)
 
@@ -48,19 +51,7 @@ class WordPressMySQLClient:
 
     @staticmethod
     def _parse_database_url(url: str) -> dict[str, Any]:
-        normalized = url.replace("mysql+pymysql://", "mysql://").replace("mysql://", "http://")
-        parsed = urlparse(normalized)
-        return {
-            "host": parsed.hostname or "localhost",
-            "port": parsed.port or 3306,
-            "user": parsed.username or "",
-            "password": parsed.password or "",
-            "database": (parsed.path or "").lstrip("/"),
-            "charset": "utf8mb4",
-            "cursorclass": pymysql.cursors.DictCursor,
-            "connect_timeout": 10,
-            "read_timeout": 30,
-        }
+        return parse_mysql_url(url)
 
     def _connect(self):
         return pymysql.connect(**self._conn_params)
@@ -82,6 +73,7 @@ class WordPressMySQLClient:
                 p.post_content AS description,
                 p.post_excerpt AS short_description,
                 p.post_status AS status,
+                p.post_author AS post_author,
                 MAX(CASE WHEN pm.meta_key = '_price' THEN pm.meta_value END) AS price,
                 MAX(CASE WHEN pm.meta_key = '_regular_price' THEN pm.meta_value END) AS regular_price,
                 MAX(CASE WHEN pm.meta_key = '_sale_price' THEN pm.meta_value END) AS sale_price,
@@ -91,7 +83,7 @@ class WordPressMySQLClient:
             LEFT JOIN {postmeta} pm ON pm.post_id = p.ID
             WHERE p.post_type = 'product'
               AND p.post_status = 'publish'
-            GROUP BY p.ID, p.post_title, p.post_content, p.post_excerpt, p.post_status
+            GROUP BY p.ID, p.post_title, p.post_content, p.post_excerpt, p.post_status, p.post_author
             ORDER BY p.ID DESC
         """
 
@@ -143,6 +135,13 @@ class WordPressMySQLClient:
             if raw:
                 items.append(raw)
 
+        if items:
+            log_unicode_sample(
+                "mysql_fetch",
+                items[0].name,
+                product_id=items[0].id,
+            )
+
         logger.info("WordPress MySQL: fetched %d products", len(items))
         return items
 
@@ -179,24 +178,30 @@ class WordPressMySQLClient:
         if price is None or price <= 0:
             return None
 
-        name = (row.get("name") or "").strip()
+        name = unescape((row.get("name") or "").strip())
         if not name:
             return None
 
         pid = int(row["id"])
         thumb_id = row.get("thumbnail_id")
         image_url = image_map.get(int(thumb_id)) if thumb_id else None
+        post_author = int(row["post_author"]) if row.get("post_author") else None
+        shop_id = post_author if post_author and post_author > 0 else settings.DEFAULT_SHOP_ID
+        shop_name = None
+        stock_status = (row.get("stock_status") or "instock").lower()
 
         return RawProduct(
             id=pid,
             name=name,
             price=price,
-            description=strip_html(row.get("description")),
-            short_description=strip_html(row.get("short_description")),
+            shop_id=shop_id,
+            shop_name=shop_name,
+            description=normalize_product_description(row.get("description")),
+            short_description=normalize_product_description(row.get("short_description")),
             image_url=image_url,
             video_url=video_meta.get(pid),
             categories=", ".join(cats.get(pid, [])) or None,
             tags=", ".join(tags.get(pid, [])) or None,
-            in_stock=(row.get("stock_status") or "instock") == "instock",
+            in_stock=stock_status in ("instock", "onbackorder"),
             is_published=True,
         )

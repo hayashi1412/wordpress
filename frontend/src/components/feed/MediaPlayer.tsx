@@ -6,13 +6,22 @@ interface MediaPlayerProps {
   src: string | null;
   isActive: boolean;
   alt: string;
+  /** 親の feed-media-stage 内で高さを埋める */
+  fillContainer?: boolean;
+  objectFit?: "contain" | "cover";
 }
 
 function isVideoUrl(url: string): boolean {
   return /\.(mp4|webm|mov|m3u8)(\?|$)/i.test(url);
 }
 
-export function MediaPlayer({ src, isActive, alt }: MediaPlayerProps) {
+export function MediaPlayer({
+  src,
+  isActive,
+  alt,
+  fillContainer = false,
+  objectFit = "contain",
+}: MediaPlayerProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [failed, setFailed] = useState(false);
   const showVideo = Boolean(src && isVideoUrl(src) && !failed);
@@ -27,11 +36,17 @@ export function MediaPlayer({ src, isActive, alt }: MediaPlayerProps) {
     }
   }, [isActive, showVideo]);
 
-  const fade = `h-full w-full transition-opacity duration-700 ${isActive ? "opacity-100" : "opacity-50"}`;
+  const fade = `h-full w-full transition-opacity duration-700 ${
+    isActive ? "opacity-100" : "opacity-50"
+  }`;
+  const sizeClass = fillContainer ? "absolute inset-0 h-full w-full" : "";
+  const fitClass = objectFit === "cover" ? "object-cover" : "object-contain";
 
   if (!src) {
     return (
-      <div className={`flex items-center justify-center bg-zinc-900 ${fade}`}>
+      <div
+        className={`flex items-center justify-center bg-zinc-900 ${fade} ${sizeClass}`}
+      >
         <span className="text-xs text-zinc-500">No media</span>
       </div>
     );
@@ -42,7 +57,7 @@ export function MediaPlayer({ src, isActive, alt }: MediaPlayerProps) {
       <video
         ref={videoRef}
         src={src}
-        className={`${fade} object-cover object-center`}
+        className={`${fade} ${sizeClass} ${fitClass} object-center`}
         playsInline
         muted
         loop
@@ -53,13 +68,14 @@ export function MediaPlayer({ src, isActive, alt }: MediaPlayerProps) {
   }
 
   return (
-    <div className={`relative overflow-hidden bg-zinc-900 ${fade}`}>
+    <div className={`relative overflow-hidden bg-zinc-900 ${fade} ${sizeClass}`}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={src} alt="" aria-hidden className="absolute inset-0 h-full w-full scale-110 object-cover opacity-20 blur-xl" />
-      <div className="relative flex h-full w-full items-center justify-center p-2">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={src} alt={alt} className="max-h-full max-w-full object-contain" />
-      </div>
+      <img
+        src={src}
+        alt={alt}
+        className={`h-full w-full ${fitClass} object-center`}
+        draggable={false}
+      />
     </div>
   );
 }

@@ -15,7 +15,8 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.env import ENV_FILE, load_env
 from app.core.config import settings
-from app.core.database import init_db
+from app.core.database import check_database_connection, init_db
+from app.core.json_response import UTF8JSONResponse
 
 # uvicorn が app.main を読み込む最初に .env を適用
 load_env()
@@ -26,7 +27,21 @@ logging.basicConfig(
     format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
 )
 
-from app.api import checkout, checkout_status, product_upload, products_feed, stripe_webhook, wp_auth  # noqa: E402
+from app.api import (  # noqa: E402
+    checkout,
+    checkout_status,
+    gifts,
+    inbox,
+    interactions,
+    notifications,
+    product_upload,
+    products_feed,
+    shops,
+    stripe_webhook,
+    user_messages,
+    users,
+    wp_auth,
+)
 from app.api.v1.router import api_router  # noqa: E402
 from app.services.woocommerce_client import WooCommerceClient  # noqa: E402
 
@@ -64,7 +79,14 @@ def verify_woocommerce_connection() -> dict[str, str | int | bool]:
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    init_db()
+    logger.info("Database backend: %s", settings.database_backend_label)
+    try:
+        init_db()
+        check_database_connection()
+        logger.info("Database connection OK")
+    except Exception:
+        logger.exception("Database initialization failed")
+        raise
 
     logger.info("Loaded env file: %s", ENV_FILE if ENV_FILE.is_file() else "(not found)")
     logger.info("Product source mode: %s", settings.PRODUCT_SOURCE)
@@ -92,6 +114,7 @@ app = FastAPI(
     title=settings.APP_NAME,
     openapi_url=f"{settings.API_V1_PREFIX}/openapi.json",
     lifespan=lifespan,
+    default_response_class=UTF8JSONResponse,
 )
 
 app.add_middleware(
@@ -104,11 +127,18 @@ app.add_middleware(
 
 app.include_router(api_router, prefix=settings.API_V1_PREFIX)
 app.include_router(products_feed.router, prefix="/api", tags=["feed"])
+app.include_router(shops.router, prefix="/api/shops", tags=["shops"])
 app.include_router(product_upload.router, prefix="/api", tags=["products"])
 app.include_router(checkout.router, prefix="/api", tags=["checkout"])
 app.include_router(checkout_status.router, prefix="/api", tags=["checkout"])
 app.include_router(stripe_webhook.router, prefix="/api/stripe", tags=["stripe"])
 app.include_router(wp_auth.router, prefix="/api/auth", tags=["auth"])
+app.include_router(interactions.router, prefix="/api")
+app.include_router(inbox.router, prefix="/api")
+app.include_router(user_messages.router, prefix="/api")
+app.include_router(notifications.router, prefix="/api")
+app.include_router(gifts.router, prefix="/api")
+app.include_router(users.router, prefix="/api")
 
 
 @app.get("/health")

@@ -1,10 +1,11 @@
 "use client";
 
-import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ProductCard } from "@/components/catalog/ProductCard";
 import { PageShell } from "@/components/layout/PageShell";
+import { dismissKeyboard, useSearchResultFeedback } from "@/hooks/useSearchResultFeedback";
+import { formatProductListCount } from "@/lib/format";
 import { getFeedProducts } from "@/lib/products";
 import type { FeedProduct } from "@/types/feed";
 
@@ -15,6 +16,12 @@ export function SearchClient() {
   const [items, setItems] = useState<FeedProduct[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  const searchKey = `${q}|${category}`;
+  const { resultRef, headingRef, highlighted } = useSearchResultFeedback(
+    searchKey,
+    !loading
+  );
 
   useEffect(() => {
     const params = new URLSearchParams();
@@ -36,16 +43,26 @@ export function SearchClient() {
 
   const title = category || "Search";
   const subtitle = category ? "カテゴリー商品" : "商品検索";
+  const resultsLabel =
+    q || category
+      ? `検索結果${items.length > 0 ? `（${formatProductListCount(items.length, items.length)}）` : ""}`
+      : "商品一覧";
 
   return (
-    <PageShell title={title} subtitle={subtitle} backHref="/categories">
-      <form action="/search" method="get" className="mb-5 flex gap-2">
+    <PageShell title={title} subtitle={subtitle} backHref="/categories" variant="tab">
+      <form
+        action="/search"
+        method="get"
+        className="mb-5 flex gap-2"
+        onSubmit={() => dismissKeyboard()}
+      >
         {category && <input type="hidden" name="category" value={category} />}
         <input
           type="search"
           name="q"
           defaultValue={q}
           placeholder="商品名で検索…"
+          enterKeyHint="search"
           className="glass-panel flex-1 rounded-full px-4 py-3.5 text-sm text-zinc-50 placeholder:text-zinc-500 outline-none focus:border-[#C9A962]/50"
         />
         <button
@@ -56,26 +73,60 @@ export function SearchClient() {
         </button>
       </form>
 
-      {category && (
-        <p className="mb-4 text-sm text-zinc-400">
-          カテゴリー: <span className="font-medium text-[#E8D5A3]">{category}</span>
-        </p>
-      )}
+      <section
+        aria-live="polite"
+        aria-atomic="true"
+        className={`shop-results-section rounded-2xl ${highlighted ? "shop-results-flash" : ""}`}
+      >
+        <h2
+          ref={headingRef}
+          tabIndex={-1}
+          className="mb-4 text-xs font-semibold tracking-[0.2em] text-[#C9A962] uppercase outline-none"
+        >
+          {resultsLabel}
+        </h2>
 
-      {loading && <p className="py-8 text-center text-sm text-zinc-400">読み込み中…</p>}
-      {error && (
-        <p className="glass-panel rounded-xl p-4 text-sm text-rose-300">{error}</p>
-      )}
+        {category && (
+          <p className="mb-4 text-sm text-zinc-400">
+            カテゴリー: <span className="font-medium text-[#E8D5A3]">{category}</span>
+          </p>
+        )}
 
-      {!loading && !error && items.length === 0 && (
-        <p className="py-8 text-center text-sm text-zinc-400">該当する商品がありません</p>
-      )}
+        {q && (
+          <p className="mb-4 text-sm text-zinc-400">
+            キーワード: <span className="font-medium text-[#E8D5A3]">{q}</span>
+          </p>
+        )}
 
-      <div className="grid grid-cols-2 gap-3">
-        {items.map((product) => (
-          <ProductCard key={product.id} product={product} />
-        ))}
-      </div>
+        <div
+          ref={resultRef}
+          className="search-result-container search-result-list grid grid-cols-2 gap-3"
+        >
+          {loading && (
+            <p className="col-span-2 py-8 text-center text-sm text-zinc-400">
+              読み込み中…
+            </p>
+          )}
+
+          {error && (
+            <p className="col-span-2 glass-panel rounded-xl p-4 text-sm text-rose-300">
+              {error}
+            </p>
+          )}
+
+          {!loading && !error && items.length === 0 && (
+            <p className="col-span-2 py-8 text-center text-sm text-zinc-400">
+              該当する商品がありません
+            </p>
+          )}
+
+          {!loading &&
+            !error &&
+            items.map((product) => (
+              <ProductCard key={product.id} product={product} />
+            ))}
+        </div>
+      </section>
     </PageShell>
   );
 }

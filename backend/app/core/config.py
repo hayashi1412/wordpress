@@ -4,6 +4,7 @@ from pydantic import computed_field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from app.core.env import BACKEND_ROOT, load_env
+from app.utils.mysql_conn import build_mysql_sqlalchemy_url, ensure_mysql_charset
 
 # 他モジュールが Settings を import する前に .env を読み込む
 load_env()
@@ -21,7 +22,17 @@ class Settings(BaseSettings):
     DEBUG: bool = True
     API_V1_PREFIX: str = "/api/v1"
 
-    DATABASE_URL: str = "sqlite:///./tiktok_ec.db"
+    # アプリ DB（カート・注文・フォロー・DM 等）— MySQL 推奨（Xserver 共有可）
+    # フル URL を直接指定する場合:
+    # DATABASE_URL=mysql+pymysql://user:pass@mysqlXXX.xserver.jp:3306/dbname?charset=utf8mb4
+    DATABASE_URL: str = ""
+
+    # または個別指定（パスワードに @ 等が含まれる場合はこちらが安全）
+    MYSQL_HOST: str = ""
+    MYSQL_PORT: int = 3306
+    MYSQL_USER: str = ""
+    MYSQL_PASSWORD: str = ""
+    MYSQL_DATABASE: str = ""
 
     SECRET_KEY: str = "change-me-in-production"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
@@ -29,7 +40,10 @@ class Settings(BaseSettings):
     CORS_ORIGINS: str = "http://localhost:3000,http://127.0.0.1:3000"
 
     SHOP_BASE_URL: str = "https://nevers.me"
+    FRONTEND_URL: str = "http://localhost:3000"
     DEFAULT_SAMPLE_VIDEO_URL: str = ""
+    DEFAULT_SHOP_ID: int = 1
+    DEFAULT_SHOP_NAME: str = "NEVERS"
 
     # 商品データソース: auto | woocommerce | mysql | local
     PRODUCT_SOURCE: str = "auto"
@@ -73,6 +87,42 @@ class Settings(BaseSettings):
         if isinstance(value, str):
             return value.strip().strip('"').strip("'")
         return value
+
+    def get_database_url(self) -> str:
+        """
+        SQLAlchemy 接続 URL を解決する。
+        優先順: DATABASE_URL（mysql）> MYSQL_* 個別指定 > DATABASE_URL（sqlite、移行用）
+        """
+        explicit = self.DATABASE_URL.strip()
+        if explicit.startswith("mysql"):
+            return ensure_mysql_charset(explicit)
+
+        if self.MYSQL_HOST and self.MYSQL_USER and self.MYSQL_DATABASE:
+            return build_mysql_sqlalchemy_url(
+                host=self.MYSQL_HOST.strip(),
+                port=self.MYSQL_PORT,
+                user=self.MYSQL_USER.strip(),
+                password=self.MYSQL_PASSWORD,
+                database=self.MYSQL_DATABASE.strip(),
+            )
+
+        if explicit.startswith("sqlite"):
+            return explicit
+
+        raise RuntimeError(
+            "DB 接続が未設定です。.env に MYSQL_HOST / MYSQL_USER / MYSQL_DATABASE "
+            "または DATABASE_URL=mysql+pymysql://... を設定してください。"
+        )
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def database_backend_label(self) -> str:
+        url = self.get_database_url()
+        if url.startswith("sqlite"):
+            return "sqlite"
+        if "mysql" in url:
+            return "mysql"
+        return "other"
 
     @computed_field  # type: ignore[prop-decorator]
     @property

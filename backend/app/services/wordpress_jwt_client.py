@@ -10,14 +10,36 @@ from fastapi import HTTPException, status
 
 logger = logging.getLogger(__name__)
 
+_CLIENTS: dict[tuple[str, bool, float], httpx.Client] = {}
+
+
+def _get_shared_client(base_url: str, *, verify_ssl: bool, timeout: float) -> httpx.Client:
+    key = (base_url, verify_ssl, timeout)
+    client = _CLIENTS.get(key)
+    if client is None or client.is_closed:
+        client = httpx.Client(
+            timeout=timeout,
+            verify=verify_ssl,
+            limits=httpx.Limits(max_keepalive_connections=4, max_connections=8),
+        )
+        _CLIENTS[key] = client
+    return client
+
 
 class WordPressJWTClient:
     """https://github.com/Tmeister/wp-api-jwt-auth と通信"""
 
-    def __init__(self, base_url: str, verify_ssl: bool = True, timeout: float = 30.0):
+    def __init__(self, base_url: str, verify_ssl: bool = True, timeout: float = 15.0):
         self.base_url = base_url.rstrip("/")
         self.verify_ssl = verify_ssl
         self.timeout = timeout
+
+    def _client(self) -> httpx.Client:
+        return _get_shared_client(
+            self.base_url,
+            verify_ssl=self.verify_ssl,
+            timeout=self.timeout,
+        )
 
     def _token_url(self) -> str:
         return f"{self.base_url}/wp-json/jwt-auth/v1/token"
@@ -31,12 +53,11 @@ class WordPressJWTClient:
         username にはメールアドレスも指定可能（WP の wp_authenticate 仕様）。
         """
         try:
-            with httpx.Client(timeout=self.timeout, verify=self.verify_ssl) as client:
-                response = client.post(
-                    self._token_url(),
-                    json={"username": username, "password": password},
-                    headers={"Content-Type": "application/json", "Accept": "application/json"},
-                )
+            response = self._client().post(
+                self._token_url(),
+                json={"username": username, "password": password},
+                headers={"Content-Type": "application/json", "Accept": "application/json"},
+            )
         except httpx.RequestError as exc:
             logger.exception("WordPress JWT request failed")
             raise HTTPException(
@@ -61,14 +82,13 @@ class WordPressJWTClient:
 
     def validate_token(self, token: str) -> dict[str, Any]:
         try:
-            with httpx.Client(timeout=self.timeout, verify=self.verify_ssl) as client:
-                response = client.post(
-                    self._validate_url(),
-                    headers={
-                        "Authorization": f"Bearer {token}",
-                        "Accept": "application/json",
-                    },
-                )
+            response = self._client().post(
+                self._validate_url(),
+                headers={
+                    "Authorization": f"Bearer {token}",
+                    "Accept": "application/json",
+                },
+            )
         except httpx.RequestError as exc:
             raise HTTPException(
                 status_code=status.HTTP_502_BAD_GATEWAY,
@@ -87,11 +107,10 @@ class WordPressJWTClient:
         """JWT で認証済みユーザーの情報（roles 含む）を取得"""
         url = f"{self.base_url}/wp-json/wp/v2/users/me?context=edit"
         try:
-            with httpx.Client(timeout=self.timeout, verify=self.verify_ssl) as client:
-                response = client.get(
-                    url,
-                    headers={"Authorization": f"Bearer {token}", "Accept": "application/json"},
-                )
+            response = self._client().get(
+                url,
+                headers={"Authorization": f"Bearer {token}", "Accept": "application/json"},
+            )
         except httpx.RequestError as exc:
             raise HTTPException(
                 status_code=status.HTTP_502_BAD_GATEWAY,

@@ -7,6 +7,87 @@
   --gold-light: #e8d5a3;
   --glass: rgba(255, 255, 255, 0.1);
   --glass-border: rgba(255, 255, 255, 0.2);
+
+  /* ResizeObserver で上書き（非表示時は safe-area のみ） */
+  --bottom-nav-height: 3.5rem;
+  --bottom-nav-total: calc(4rem + env(safe-area-inset-bottom, 0px));
+  --feed-slide-height: 100%;
+
+  /* 余白スケール（UI全体） */
+  --space-page-x: 1.5rem;
+  --space-page-y: 1.75rem;
+  --space-section: 2.5rem;
+  --space-stack: 1.25rem;
+  --space-card: 1.25rem;
+  --space-gap: 1rem;
+  --space-gap-lg: 1.25rem;
+  --leading-body: 1.65;
+  --leading-relaxed: 1.75;
+  /* 検索結果 scrollIntoView 時の上オフセット（app-scroll 内の余白） */
+  --search-result-scroll-margin: 0.75rem;
+}
+
+/* ホームフィード: app-main のコンテンツ高さいっぱいにスナップ */
+.feed-home {
+  height: 100%;
+  min-height: 0;
+}
+
+.feed-home .feed-scroll {
+  height: 100%;
+  min-height: 0;
+}
+
+/* 下部ナビは absolute。メイン領域は必ずナビ分だけ下余白を確保 */
+.app-shell-frame {
+  position: relative;
+  height: 100dvh;
+  max-height: 100dvh;
+}
+
+/* Eveチャット等: キーボード中は下部ナビのみ隠す（shell は動かさない） */
+html[data-keyboard-open="true"] .bottom-nav {
+  transform: translateY(100%);
+  pointer-events: none;
+  visibility: hidden;
+}
+
+html[data-keyboard-open="true"] .app-main {
+  padding-bottom: 0;
+}
+
+.app-main {
+  box-sizing: border-box;
+  height: 100%;
+  min-height: 0;
+  padding-bottom: var(--bottom-nav-total);
+}
+
+.app-scroll {
+  -webkit-overflow-scrolling: touch;
+  padding-inline: var(--space-page-x);
+  padding-block: var(--space-page-y);
+}
+
+.app-scroll-inner {
+  min-height: auto;
+  /* app-main の --bottom-nav-total でナビ分は確保済み */
+  padding-bottom: 0;
+}
+
+.page-chat-body {
+  padding-inline: var(--space-page-x);
+  padding-block: var(--space-page-y);
+}
+
+.tab-sticky-footer {
+  padding-inline: var(--space-page-x);
+  padding-top: var(--space-card);
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
+}
+
+html[data-nav-hidden="true"] .tab-sticky-footer {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
 }
 
 @theme inline {
@@ -21,6 +102,53 @@
 @layer components {
   .glass-panel {
     @apply border border-white/25 bg-zinc-900/85 backdrop-blur-md;
+  }
+
+.page-section {
+  margin-bottom: var(--space-section);
+}
+
+/* 検索・フィルター結果のフィードバック */
+.search-result-container,
+.search-result-list {
+  min-height: auto;
+  scroll-margin-top: var(--search-result-scroll-margin);
+  scroll-margin-bottom: 0;
+}
+
+.shop-results-section {
+  margin-inline: calc(var(--space-page-x) * -0.35);
+  padding: var(--space-card) calc(var(--space-page-x) * 0.35) 0;
+  min-height: auto;
+  transition: background-color 0.3s ease;
+}
+
+.shop-results-flash {
+  animation: shop-results-reveal 0.75s ease-out;
+}
+
+@keyframes shop-results-reveal {
+  0% {
+    background-color: rgba(201, 169, 98, 0.2);
+  }
+  45% {
+    background-color: rgba(201, 169, 98, 0.1);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+  .page-section:last-child {
+    margin-bottom: 0;
+  }
+
+  .text-body {
+    line-height: var(--leading-body);
+  }
+
+  .text-relaxed-copy {
+    line-height: var(--leading-relaxed);
   }
 
   .glass-button {
@@ -44,6 +172,7 @@ body {
   background: #020617;
   color: #f4f4f5;
   font-family: var(--font-geist-sans), system-ui, sans-serif;
+  line-height: var(--leading-body);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -51,6 +180,8 @@ body {
 
 /* スナップスクロールの滑らかさ */
 .feed-scroll {
+  height: 100%;
+  min-height: 0;
   scroll-behavior: smooth;
   -webkit-overflow-scrolling: touch;
 }
@@ -64,9 +195,220 @@ body {
   scrollbar-width: none;
 }
 
+.feed-slide {
+  flex-shrink: 0;
+  height: var(--feed-slide-height);
+  min-height: var(--feed-slide-height);
+}
+
+.feed-load-sentinel {
+  scroll-snap-align: none;
+}
+
+.feed-media-fill {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background: #09090b;
+}
+
+.feed-media-fill img,
+.feed-media-fill video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center;
+}
+
+/* 商品カード・マasonry等: 全体像を見せる */
+.product-image-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: #09090b;
+}
+
+.product-image-stage > img,
+.product-image-stage > video {
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  object-position: center;
+}
+
+.feed-info-overlay {
+  padding-bottom: 1.25rem;
+}
+
+.feed-home .feed-top-header > div {
+  border-color: rgba(255, 255, 255, 0.08);
+  background: rgba(0, 0, 0, 0.25);
+}
+
+.feed-slide .feed-action-rail {
+  bottom: calc(var(--bottom-nav-total) + 0.75rem);
+}
+
+.feed-scroll > .feed-slide {
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}
+
+.image-carousel::-webkit-scrollbar {
+  display: none;
+}
+
+.image-carousel {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.image-carousel {
+  scroll-behavior: smooth;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* 2列仮想メーソンリー（masonic） */
+.shop-masonry-virtual {
+  position: relative;
+  width: 100%;
+  overflow: visible;
+}
+
+.shop-masonry-measure {
+  width: 100%;
+}
+
+.shop-masonry-item {
+  display: block;
+  overflow: hidden;
+  border-radius: 1rem;
+}
+
 /* 購入シート：PCでは中央モーダル（下スライドを無効化） */
+.purchase-sheet-scroll {
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
+}
+
+.purchase-sheet-scroll::-webkit-scrollbar {
+  width: 4px;
+}
+
+.purchase-sheet-scroll::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.2);
+  border-radius: 999px;
+}
+
+.purchase-description {
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.purchase-description p {
+  margin: 0;
+}
+
 @media (min-width: 640px) {
   .purchase-sheet[data-open="true"] {
     transform: translateY(0) !important;
   }
+}
+
+/* マイページ */
+.profile-page {
+  padding-bottom: 0;
+}
+
+.profile-card-top {
+  margin-bottom: 0;
+}
+
+.profile-card,
+.profile-card-top {
+  background: linear-gradient(
+    145deg,
+    rgba(39, 39, 42, 0.85) 0%,
+    rgba(24, 24, 27, 0.92) 100%
+  );
+  backdrop-filter: blur(12px);
+}
+
+.profile-avatar-ring {
+  background: linear-gradient(
+    135deg,
+    rgba(201, 169, 98, 0.9) 0%,
+    rgba(232, 213, 163, 0.5) 50%,
+    rgba(201, 169, 98, 0.75) 100%
+  );
+}
+
+/* ショップマイページ: 端のクリップ防止 + グリッド画像の全体表示 */
+.shop-profile {
+  overflow-x: clip;
+}
+
+.shop-profile-header {
+  margin-bottom: 0;
+}
+
+.profile-feed {
+  width: 100%;
+}
+
+.shop-profile-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px;
+  width: 100%;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.shop-profile-grid__cell {
+  min-width: 0;
+  aspect-ratio: 1 / 1;
+  background: rgb(9 9 11);
+}
+
+.shop-profile-grid__button {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  background: rgb(9 9 11);
+  cursor: pointer;
+}
+
+.shop-profile-grid__button img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+}
+
+.shop-profile-grid__placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  padding: 0.5rem;
+  text-align: center;
+  font-size: 0.625rem;
+  line-height: 1.375;
+  color: rgb(82 82 91);
 }

@@ -9,6 +9,8 @@ import type { Product } from "@/types/product";
 
 const STORAGE_KEY = "nevers_local_cart";
 
+export const CART_UPDATED_EVENT = "nevers-cart-updated";
+
 interface StoredCartItem {
   product_id: number;
   quantity: number;
@@ -27,8 +29,21 @@ function readRaw(): StoredCartItem[] {
   }
 }
 
+function notifyCartUpdated(): void {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new CustomEvent(CART_UPDATED_EVENT));
+}
+
 function writeRaw(items: StoredCartItem[]): void {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+  if (typeof window === "undefined") {
+    throw new Error("カートはブラウザ上でのみ利用できます");
+  }
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+    notifyCartUpdated();
+  } catch {
+    throw new Error("カートの保存に失敗しました。ブラウザの設定を確認してください");
+  }
 }
 
 function feedToProduct(product: FeedProduct): Product {
@@ -38,7 +53,7 @@ function feedToProduct(product: FeedProduct): Product {
     title: product.name,
     description: product.description,
     price: product.price,
-    in_stock: product.in_stock,
+    in_stock: product.in_stock !== false,
     video_url: product.video_url,
     thumbnail_url: product.image_url ?? product.video_url,
   };
@@ -69,6 +84,10 @@ function buildCart(items: StoredCartItem[]): Cart {
 }
 
 export function addToCart(product: FeedProduct, quantity = 1): Promise<void> {
+  if (quantity < 1) {
+    return Promise.reject(new Error("数量が不正です"));
+  }
+
   const items = readRaw();
   const productSnapshot = feedToProduct(product);
   const existing = items.find((i) => i.product_id === product.id);

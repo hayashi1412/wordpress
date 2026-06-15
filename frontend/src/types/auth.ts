@@ -8,6 +8,7 @@ export interface User {
 export interface TokenResponse {
   access_token: string;
   token_type: string;
+  user_id?: number;
   user_email?: string;
   user_display_name?: string;
   user_nicename?: string;

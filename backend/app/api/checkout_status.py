@@ -5,6 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException
 
 from app.core.config import settings
+from app.services.stripe_service import is_valid_stripe_secret_key
 
 router = APIRouter()
 
@@ -21,10 +22,13 @@ def checkout_status() -> dict:
     key = settings.STRIPE_SECRET_KEY.strip()
     if not key:
         stripe_hint = "unset"
-    elif key.startswith("sk_test_") or key.startswith("sk_live_"):
-        stripe_hint = f"ok ({key[:12]}...)"
+    elif is_valid_stripe_secret_key(key):
+        kind = "restricted" if key.startswith("rk_") else "secret"
+        stripe_hint = f"ok ({kind}, {key[:12]}...)"
     else:
-        stripe_hint = f"invalid prefix ({key[:4]}...) — use sk_test_ or sk_live_"
+        stripe_hint = (
+            f"invalid prefix ({key[:4]}...) — use sk_test_/sk_live_ or rk_test_/rk_live_"
+        )
 
     return {
         "stripe_configured": settings.stripe_configured,

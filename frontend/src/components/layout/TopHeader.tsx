@@ -4,9 +4,9 @@ import Link from "next/link";
 
 export function TopHeader() {
   return (
-    <header className="pointer-events-none absolute top-0 right-0 left-0 z-30 px-3 pt-3">
-      <div className="pointer-events-auto rounded-2xl border border-white/20 bg-zinc-950/80 px-3 py-2.5 shadow-lg backdrop-blur-md">
-        <div className="flex items-center justify-between gap-2">
+    <header className="feed-top-header pointer-events-none absolute top-0 right-0 left-0 z-30 px-4 pt-4">
+      <div className="pointer-events-auto rounded-2xl border border-white/15 bg-black/35 px-4 py-3 shadow-lg backdrop-blur-sm">
+        <div className="flex items-center justify-between gap-3">
           <Link
             href="/"
             prefetch={false}
@@ -18,14 +18,14 @@ export function TopHeader() {
             <Link
               href="/search"
               prefetch={false}
-              className="rounded-full px-2.5 py-1.5 text-[11px] font-medium text-zinc-300 transition hover:bg-white/10 hover:text-white"
+              className="rounded-full px-3 py-2 text-[11px] font-medium leading-relaxed text-zinc-300 transition hover:bg-white/10 hover:text-white"
             >
               検索
             </Link>
             <Link
               href="/categories"
               prefetch={false}
-              className="rounded-full px-2.5 py-1.5 text-[11px] font-medium text-zinc-300 transition hover:bg-white/10 hover:text-white"
+              className="rounded-full px-3 py-2 text-[11px] font-medium leading-relaxed text-zinc-300 transition hover:bg-white/10 hover:text-white"
             >
               Shop
             </Link>

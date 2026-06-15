@@ -11,6 +11,19 @@ from app.core.config import settings
 
 logger = logging.getLogger(__name__)
 
+# sk_* = 標準シークレットキー、rk_* = 制限付きキー（Checkout Sessions 等の Write が必要）
+_VALID_STRIPE_SECRET_PREFIXES = (
+    "sk_test_",
+    "sk_live_",
+    "rk_test_",
+    "rk_live_",
+)
+
+
+def is_valid_stripe_secret_key(key: str) -> bool:
+    key = key.strip()
+    return any(key.startswith(prefix) for prefix in _VALID_STRIPE_SECRET_PREFIXES)
+
 
 def _ensure_stripe_api_key() -> None:
     if not settings.stripe_configured:
@@ -19,12 +32,12 @@ def _ensure_stripe_api_key() -> None:
             detail="Stripe が未設定です（.env に STRIPE_SECRET_KEY を設定してください）",
         )
     key = settings.STRIPE_SECRET_KEY.strip()
-    if not (key.startswith("sk_test_") or key.startswith("sk_live_")):
+    if not is_valid_stripe_secret_key(key):
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=(
                 "STRIPE_SECRET_KEY の形式が正しくありません。"
-                "Stripe ダッシュボード → 開発者 → API キー の「シークレットキー」（sk_test_... または sk_live_...）を設定してください。"
+                "sk_test_ / sk_live_（シークレットキー）または rk_test_ / rk_live_（制限付きキー）を設定してください。"
                 "pk_... や mk_... は使用できません。"
             ),
         )

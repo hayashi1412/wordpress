@@ -1,0 +1,223 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { getToken } from "@/lib/auth";
+import {
+  fetchProductStats,
+  formatCount,
+  recordProductShare,
+  toggleProductLike,
+  type ProductInteractionStats,
+} from "@/lib/product-interactions";
+
+type Variant = "rail" | "inline" | "overlay";
+
+interface UseProductInteractionOptions {
+  productId: number;
+  productName?: string;
+}
+
+export function useProductInteraction({
+  productId,
+  productName,
+  skipStatsFetch = false,
+}: UseProductInteractionOptions & { skipStatsFetch?: boolean }) {
+  const [stats, setStats] = useState<ProductInteractionStats>({
+    product_id: productId,
+    like_count: 0,
+    share_count: 0,
+    liked_by_me: false,
+  });
+  const [busy, setBusy] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const data = await fetchProductStats(productId);
+      setStats(data);
+    } catch {
+      /* ignore */
+    }
+  }, [productId]);
+
+  useEffect(() => {
+    if (skipStatsFetch) return;
+    void load();
+  }, [load, skipStatsFetch]);
+
+  const showToast = (text: string) => {
+    setToast(text);
+    window.setTimeout(() => setToast(null), 1500);
+  };
+
+  const handleLike = async (e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    if (busy) return;
+    if (!getToken()) {
+      showToast("ログインが必要です");
+      return;
+    }
+    setBusy(true);
+    try {
+      const result = await toggleProductLike(productId);
+      setStats((prev) => ({
+        ...prev,
+        like_count: result.like_count,
+        liked_by_me: result.liked_by_me,
+      }));
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "いいねに失敗しました");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleShare = async (e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    const url = `${window.location.origin}/?product=${productId}`;
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: productName ?? "商品", url });
+      } else {
+        await navigator.clipboard.writeText(url);
+        showToast("リンクをコピーしました");
+      }
+      const shareCount = await recordProductShare(productId);
+      setStats((prev) => ({ ...prev, share_count: shareCount }));
+    } catch (err) {
+      if (err instanceof Error && err.name !== "AbortError") {
+        showToast(err.message);
+      }
+    }
+  };
+
+  return { stats, busy, toast, handleLike, handleShare, reload: load };
+}
+
+function IconHeart({ filled }: { filled: boolean }) {
+  return (
+    <svg
+      width="22"
+      height="22"
+      viewBox="0 0 24 24"
+      fill={filled ? "currentColor" : "none"}
+      stroke="currentColor"
+      strokeWidth="1.75"
+      className={filled ? "text-rose-400" : "currentColor"}
+    >
+      <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />
+    </svg>
+  );
+}
+
+function IconShare() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75">
+      <path d="M4 12v7a1 1 0 001 1h14a1 1 0 001-1v-7" />
+      <path d="M12 16V4M12 4l4 4M12 4L8 8" />
+    </svg>
+  );
+}
+
+interface ProductInteractionControlsProps {
+  productId: number;
+  productName?: string;
+  variant?: Variant;
+  showLabels?: boolean;
+  showLikeCount?: boolean;
+  showShareCount?: boolean;
+  /** いいね数非表示のオーバーレイ等では API を叩かない */
+  skipStatsFetch?: boolean;
+}
+
+export function ProductInteractionControls({
+  productId,
+  productName,
+  variant = "inline",
+  showLabels = true,
+  showLikeCount = false,
+  showShareCount = true,
+  skipStatsFetch = false,
+}: ProductInteractionControlsProps) {
+  const { stats, toast, handleLike, handleShare } = useProductInteraction({
+    productId,
+    productName,
+    skipStatsFetch,
+  });
+
+  if (variant === "rail") {
+    return (
+      <div className="flex flex-col items-center gap-5">
+        <button
+          type="button"
+          onClick={(e) => void handleLike(e)}
+          className="pointer-events-auto flex h-14 w-14 flex-col items-center justify-center rounded-full border border-white/25 bg-white/10 text-zinc-100 shadow-xl shadow-black/40 backdrop-blur-md transition hover:scale-110 hover:bg-white/20 active:scale-95"
+          aria-label="いいね"
+        >
+          <IconHeart filled={stats.liked_by_me} />
+        </button>
+        <button
+          type="button"
+          onClick={(e) => void handleShare(e)}
+          className="pointer-events-auto flex h-14 w-14 flex-col items-center justify-center rounded-full border border-white/25 bg-white/10 text-zinc-100 shadow-xl shadow-black/40 backdrop-blur-md transition hover:scale-110 hover:bg-white/20 active:scale-95"
+          aria-label="シェア"
+        >
+          <IconShare />
+          {showShareCount && (
+            <span className="mt-0.5 text-[9px] font-semibold tabular-nums text-zinc-300">
+              {formatCount(stats.share_count)}
+            </span>
+          )}
+        </button>
+        {toast && (
+          <p className="pointer-events-none rounded-full border border-white/20 bg-black/60 px-3 py-1 text-[10px] text-zinc-100 backdrop-blur-md">
+            {toast}
+          </p>
+        )}
+      </div>
+    );
+  }
+
+  if (variant === "overlay") {
+    return (
+      <button
+        type="button"
+        onClick={(e) => void handleLike(e)}
+        className="absolute right-2 bottom-2 flex h-8 w-8 items-center justify-center rounded-full border border-white/20 bg-black/55 text-zinc-100 backdrop-blur-sm"
+        aria-label="いいね"
+      >
+        <IconHeart filled={stats.liked_by_me} />
+      </button>
+    );
+  }
+
+  return (
+    <div className="flex items-center gap-4">
+      <button
+        type="button"
+        onClick={(e) => void handleLike(e)}
+        className="flex items-center gap-1.5 text-sm text-zinc-300 transition hover:text-rose-300"
+        aria-label="いいね"
+      >
+        <IconHeart filled={stats.liked_by_me} />
+        {showLabels && <span>いいね</span>}
+        {showLikeCount && (
+          <span className="tabular-nums text-zinc-500">{formatCount(stats.like_count)}</span>
+        )}
+      </button>
+      <button
+        type="button"
+        onClick={(e) => void handleShare(e)}
+        className="flex items-center gap-1.5 text-sm text-zinc-300 transition hover:text-zinc-100"
+        aria-label="シェア"
+      >
+        <IconShare />
+        {showLabels && <span>シェア</span>}
+        {showShareCount && (
+          <span className="tabular-nums text-zinc-500">{formatCount(stats.share_count)}</span>
+        )}
+      </button>
+      {toast && <span className="text-xs text-zinc-400">{toast}</span>}
+    </div>
+  );
+}

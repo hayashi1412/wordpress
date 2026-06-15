@@ -6,6 +6,8 @@ import type {
 } from "@/types/auth";
 
 const TOKEN_KEY = "access_token";
+const VALIDATION_CACHE_KEY = "auth_validated_until";
+const VALIDATION_TTL_MS = 15 * 60 * 1000;
 
 export function getToken(): string | null {
   if (typeof window === "undefined") return null;
@@ -18,6 +20,62 @@ export function setToken(token: string) {
 
 export function clearToken() {
   localStorage.removeItem(TOKEN_KEY);
+  if (typeof window !== "undefined") {
+    sessionStorage.removeItem(VALIDATION_CACHE_KEY);
+  }
+}
+
+export function markTokenValidated(): void {
+  if (typeof window === "undefined") return;
+  sessionStorage.setItem(
+    VALIDATION_CACHE_KEY,
+    String(Date.now() + VALIDATION_TTL_MS)
+  );
+}
+
+export function isSessionValidationCached(): boolean {
+  if (typeof window === "undefined") return false;
+  const cachedUntil = sessionStorage.getItem(VALIDATION_CACHE_KEY);
+  return !!cachedUntil && Date.now() < Number(cachedUntil);
+}
+
+export function getCachedSessionUser(): User | null {
+  if (typeof window === "undefined") return null;
+  const email = localStorage.getItem("user_email");
+  if (!email) return null;
+  const id = Number(localStorage.getItem("user_id") || "0");
+  return {
+    id: Number.isFinite(id) ? id : 0,
+    email,
+    full_name: localStorage.getItem("user_display_name"),
+    is_active: true,
+  };
+}
+
+export function persistSessionFromToken(token: TokenResponse, fallbackEmail: string): User {
+  if (token.user_email) localStorage.setItem("user_email", token.user_email);
+  if (token.user_display_name) {
+    localStorage.setItem("user_display_name", token.user_display_name);
+  }
+  if (token.user_nicename) {
+    localStorage.setItem("user_nicename", token.user_nicename);
+  }
+  if (token.user_id) {
+    localStorage.setItem("user_id", String(token.user_id));
+  }
+  return {
+    id: token.user_id ?? 0,
+    email: token.user_email ?? fallbackEmail,
+    full_name: token.user_display_name ?? null,
+    is_active: true,
+  };
+}
+
+export function clearSessionUser(): void {
+  localStorage.removeItem("user_email");
+  localStorage.removeItem("user_display_name");
+  localStorage.removeItem("user_nicename");
+  localStorage.removeItem("user_id");
 }
 
 export function authHeaders(): HeadersInit {
@@ -25,7 +83,6 @@ export function authHeaders(): HeadersInit {
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
-/** WordPress JWT 認証（FastAPI → WP /wp-json/jwt-auth/v1/token） */
 export async function login(payload: LoginPayload): Promise<TokenResponse> {
   const res = await fetch("/api/auth/login", {
     method: "POST",
@@ -46,14 +103,25 @@ export async function login(payload: LoginPayload): Promise<TokenResponse> {
 export async function validateToken(): Promise<boolean> {
   const token = getToken();
   if (!token) return false;
+
+  if (isSessionValidationCached()) {
+    return true;
+  }
+
   const res = await fetch("/api/auth/validate", {
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
   });
-  return res.ok;
+  if (res.ok) {
+    markTokenValidated();
+    return true;
+  }
+  if (typeof window !== "undefined") {
+    sessionStorage.removeItem(VALIDATION_CACHE_KEY);
+  }
+  return false;
 }
 
-/** ローカル DB 登録（従来の v1 API） */
 export async function register(payload: RegisterPayload): Promise<User> {
   const res = await fetch("/api/v1/auth/register", {
     method: "POST",

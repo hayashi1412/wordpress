@@ -1,7 +1,15 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { AppShell } from "@/components/layout/AppShell";
 import "./globals.css";
+
+/** キーボード表示時にレイアウトを縮める（Android 等） */
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  interactiveWidget: "resizes-content",
+};
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -28,7 +36,7 @@ export default function RootLayout({
       lang="ja"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-zinc-950 font-sans text-zinc-100">
+      <body className="h-full overflow-hidden bg-zinc-950 font-sans text-zinc-100">
         <AppShell>{children}</AppShell>
       </body>
     </html>

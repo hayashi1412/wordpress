@@ -40,7 +40,7 @@ from fastapi import APIRouter, File, Form, Header, HTTPException, UploadFile, st
 
 from app.core.config import settings
 
-from app.schemas.product_upload import ProductUploadResponse
+from app.schemas.product_upload import ProductUploadResponse, WCCategoryItem, WCTagItem
 
 from app.services.product_catalog import catalog
 
@@ -62,7 +62,7 @@ router = APIRouter()
 
 ALLOWED_UPLOAD_ROLES = {"administrator", "shop_manager"}
 
-
+MAX_UPLOAD_FILES = 10
 
 
 
@@ -136,6 +136,68 @@ def _validate_file_type(content_type: str) -> None:
 
 
 
+@router.get("/product-categories", response_model=list[WCCategoryItem])
+def list_product_categories() -> list[WCCategoryItem]:
+    """WooCommerce 商品カテゴリー一覧（parent 付き・出品フォーム用）"""
+    wc = _get_wc_client()
+    rows = wc.fetch_all_product_categories()
+    items: list[WCCategoryItem] = []
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        name = (row.get("name") or "").strip()
+        if not name:
+            continue
+        slug = (row.get("slug") or "").strip()
+        if slug == "uncategorized":
+            continue
+        try:
+            cat_id = int(row["id"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        parent = int(row.get("parent") or 0)
+        count = int(row.get("count") or 0)
+        items.append(
+            WCCategoryItem(
+                id=cat_id,
+                name=name,
+                slug=slug,
+                parent=parent,
+                count=count,
+            )
+        )
+    return items
+
+
+@router.get("/product-tags", response_model=list[WCTagItem])
+def list_product_tags() -> list[WCTagItem]:
+    """WooCommerce 商品タグ一覧（出品フォーム用オートコンプリート）"""
+    wc = _get_wc_client()
+    rows = wc.fetch_all_product_tags()
+    items: list[WCTagItem] = []
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        name = (row.get("name") or "").strip()
+        if not name:
+            continue
+        slug = (row.get("slug") or "").strip()
+        try:
+            tag_id = int(row["id"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        count = int(row.get("count") or 0)
+        items.append(
+            WCTagItem(
+                id=tag_id,
+                name=name,
+                slug=slug or name,
+                count=count,
+            )
+        )
+    return items
+
+
 @router.post("/products/upload", response_model=ProductUploadResponse)
 
 async def upload_product(
@@ -146,7 +208,13 @@ async def upload_product(
 
     description: str = Form(..., min_length=1),
 
+    category_id: int | None = Form(default=None),
+
+    tags: str | None = Form(default=None),
+
     file: UploadFile | None = File(None),
+
+    files: list[UploadFile] = File(default=[]),
 
     authorization: str | None = Header(default=None),
 
@@ -270,19 +338,49 @@ async def upload_product(
 
     uploaded_media_url: str | None = None
 
+    gallery_images: list[dict] = []
+
+
+
+    upload_files: list[UploadFile] = []
+
+    if file and file.filename:
+
+        upload_files.append(file)
+
+    for item in files:
+
+        if item.filename:
+
+            upload_files.append(item)
+
+
+
+    if len(upload_files) > MAX_UPLOAD_FILES:
+
+        raise HTTPException(
+
+            status_code=status.HTTP_400_BAD_REQUEST,
+
+            detail=f"アップロードできるファイルは最大 {MAX_UPLOAD_FILES} 件までです",
+
+        )
+
 
 
     # --- ステップ1: WordPress メディアへアップロード ---
 
-    if file and file.filename:
+    for upload_file in upload_files:
 
-        content_type = file.content_type or "application/octet-stream"
+        content_type = upload_file.content_type or "application/octet-stream"
 
         _validate_file_type(content_type)
 
+
+
         try:
 
-            file_bytes = await file.read()
+            file_bytes = await upload_file.read()
 
         except Exception as exc:
 
@@ -300,7 +398,7 @@ async def upload_product(
 
         print(
 
-            f"[出品デバッグ] ステップ1 開始: メディアアップロード filename={file.filename} "
+            f"[出品デバッグ] ステップ1 開始: メディアアップロード filename={upload_file.filename} "
 
             f"bytes={len(file_bytes)}",
 
@@ -312,7 +410,7 @@ async def upload_product(
 
         try:
 
-            media = media_client.upload(token, file_bytes, file.filename, content_type)
+            media = media_client.upload(token, file_bytes, upload_file.filename, content_type)
 
         except HTTPException:
 
@@ -334,35 +432,67 @@ async def upload_product(
 
 
 
-        uploaded_media_id = media.id
+        if uploaded_media_id is None:
 
-        uploaded_media_url = media.url
+            uploaded_media_id = media.id
+
+            uploaded_media_url = media.url
 
 
 
         if media.is_image:
 
-            image_id = media.id
+            image_entry: dict = {}
 
-            image_url = media.url
+            if media.id:
+
+                image_entry["id"] = media.id
+
+            if media.url:
+
+                image_entry["src"] = media.url
+
+            gallery_images.append(image_entry)
+
+            if image_id is None:
+
+                image_id = media.id
+
+                image_url = media.url
 
         elif media.is_video:
 
-            video_url = media.url
+            if video_url is None:
 
-            video_media_id = media.id
+                video_url = media.url
+
+                video_media_id = media.id
 
         else:
 
-            image_url = media.url
+            image_entry = {}
 
-            image_id = media.id
+            if media.id:
+
+                image_entry["id"] = media.id
+
+            if media.url:
+
+                image_entry["src"] = media.url
+
+            gallery_images.append(image_entry)
+
+            if image_id is None:
+
+                image_id = media.id
+
+                image_url = media.url
 
 
 
         print(
 
-            f"[出品デバッグ] ステップ1 完了: media_id={uploaded_media_id} "
+            f"[出品デバッグ] ステップ1 完了: media_id={media.id} "
 
             f"is_video={media.is_video}",
 
@@ -370,7 +500,9 @@ async def upload_product(
 
         )
 
-    else:
+
+
+    if not upload_files:
 
         logger.warning("Upload without file — product will be created without media")
 
@@ -388,6 +520,17 @@ async def upload_product(
 
     try:
 
+        tag_names = [
+            t.strip()
+            for t in (tags or "").replace("、", ",").split(",")
+            if t.strip()
+        ]
+
+        try:
+            vendor_user_id = int(wp_user.get("id") or 0)
+        except (TypeError, ValueError):
+            vendor_user_id = 0
+
         created = wc.create_product(
 
             name=title.strip(),
@@ -396,13 +539,21 @@ async def upload_product(
 
             description=description.strip(),
 
-            image_url=image_url,
+            images=gallery_images or None,
 
-            image_id=image_id,
+            image_url=image_url if not gallery_images else None,
+
+            image_id=image_id if not gallery_images else None,
 
             video_url=video_url,
 
             video_media_id=video_media_id,
+
+            vendor_user_id=vendor_user_id if vendor_user_id > 0 else None,
+
+            category_id=category_id,
+
+            tag_names=tag_names or None,
 
         )
 
