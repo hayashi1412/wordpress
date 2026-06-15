@@ -23,7 +23,7 @@ const config: CapacitorConfig = {
   appId: "me.nevers.shop",
   appName: "NEVERS",
   webDir: "out",
-  bundledWebRuntime: false,
+  //bundledWebRuntime: false,
   server: devServerUrl
     ? {
         url: devServerUrl,
