@@ -33,6 +33,16 @@ class Settings(BaseSettings):
     MYSQL_USER: str = ""
     MYSQL_PASSWORD: str = ""
     MYSQL_DATABASE: str = ""
+    MYSQL_DB: str = ""
+
+    # Render 等から Xserver MySQL へ SSH トンネル経由で接続
+    USE_SSH_TUNNEL: bool = False
+    SSH_HOST: str = ""
+    SSH_PORT: int = 22
+    SSH_USER: str = ""
+    SSH_PASSWORD: str = ""
+    # トンネル先の MySQL（Xserver 上では通常 127.0.0.1）
+    MYSQL_REMOTE_HOST: str = "127.0.0.1"
 
     SECRET_KEY: str = "change-me-in-production"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
@@ -88,22 +98,60 @@ class Settings(BaseSettings):
             return value.strip().strip('"').strip("'")
         return value
 
+    @property
+    def mysql_database_name(self) -> str:
+        return (self.MYSQL_DB or self.MYSQL_DATABASE).strip()
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def ssh_tunnel_enabled(self) -> bool:
+        if not self.USE_SSH_TUNNEL:
+            return False
+        return bool(self.SSH_HOST.strip() and self.SSH_USER.strip())
+
+    def build_mysql_url_for_host(self, host: str, port: int) -> str:
+        if not self.MYSQL_USER or not self.mysql_database_name:
+            raise RuntimeError(
+                "SSH トンネル利用時は MYSQL_USER と MYSQL_DB（または MYSQL_DATABASE）が必要です"
+            )
+        return build_mysql_sqlalchemy_url(
+            host=host,
+            port=port,
+            user=self.MYSQL_USER.strip(),
+            password=self.MYSQL_PASSWORD,
+            database=self.mysql_database_name,
+        )
+
     def get_database_url(self) -> str:
         """
         SQLAlchemy 接続 URL を解決する。
         優先順: DATABASE_URL（mysql）> MYSQL_* 個別指定 > DATABASE_URL（sqlite、移行用）
+
+        SSH トンネル有効時は database.py 側でトンネル確立後に URL を組み立てるため、
+        ここでは直接接続用 URL のみ返す。
         """
+        if self.ssh_tunnel_enabled:
+            if self.MYSQL_HOST and self.MYSQL_USER and self.mysql_database_name:
+                return self.build_mysql_url_for_host(
+                    self.MYSQL_HOST.strip(),
+                    self.MYSQL_PORT,
+                )
+            raise RuntimeError(
+                "USE_SSH_TUNNEL=true のときは MYSQL_HOST / MYSQL_USER / "
+                "MYSQL_DB（または MYSQL_DATABASE）を設定してください"
+            )
+
         explicit = self.DATABASE_URL.strip()
         if explicit.startswith("mysql"):
             return ensure_mysql_charset(explicit)
 
-        if self.MYSQL_HOST and self.MYSQL_USER and self.MYSQL_DATABASE:
+        if self.MYSQL_HOST and self.MYSQL_USER and self.mysql_database_name:
             return build_mysql_sqlalchemy_url(
                 host=self.MYSQL_HOST.strip(),
                 port=self.MYSQL_PORT,
                 user=self.MYSQL_USER.strip(),
                 password=self.MYSQL_PASSWORD,
-                database=self.MYSQL_DATABASE.strip(),
+                database=self.mysql_database_name,
             )
 
         if explicit.startswith("sqlite"):

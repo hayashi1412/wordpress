@@ -10,7 +10,7 @@ export function dismissKeyboard() {
 }
 
 /** `.app-scroll` 内だけをスクロール（scrollIntoView による下方向の空洞を防ぐ） */
-export function scrollToSearchResults(resultRef: RefObject<HTMLElement | null>) {
+export function scrollToSearchResults(resultRef: RefObject<HTMLDivElement | null>) {
   const target = resultRef.current;
   if (!target) return;
 
@@ -45,7 +45,14 @@ export function scrollToSearchResults(resultRef: RefObject<HTMLElement | null>) 
  * フィルター／検索キーが変わり、結果の読み込みが完了したタイミングで
  * 結果リスト先頭へスクロール・ハイライト・見出しフォーカスを行う。
  */
-export function useSearchResultFeedback(triggerKey: string, ready: boolean) {
+export function useSearchResultFeedback(
+  triggerKey: string,
+  ready: boolean
+): {
+  resultRef: RefObject<HTMLDivElement | null>;
+  headingRef: RefObject<HTMLHeadingElement | null>;
+  highlighted: boolean;
+} {
   const resultRef = useRef<HTMLDivElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [highlighted, setHighlighted] = useState(false);

@@ -15,7 +15,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.env import ENV_FILE, load_env
 from app.core.config import settings
-from app.core.database import check_database_connection, init_db
+from app.core.database import check_database_connection, init_db, shutdown_database
 from app.core.json_response import UTF8JSONResponse
 
 # uvicorn が app.main を読み込む最初に .env を適用
@@ -108,6 +108,8 @@ async def lifespan(_app: FastAPI):
         logger.info("WooCommerce credentials not set — using fallback source")
 
     yield
+
+    shutdown_database()
 
 
 app = FastAPI(
