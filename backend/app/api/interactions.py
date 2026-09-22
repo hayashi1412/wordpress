@@ -10,6 +10,7 @@ from app.schemas.interactions import (
     ProductInteractionStats,
     ProductStatsBatchRequest,
     ProductStatsBatchResponse,
+    RecordViewResponse,
     ShareProductResponse,
     ToggleLikeResponse,
 )
@@ -62,6 +63,17 @@ def record_product_share(
 ) -> ShareProductResponse:
     return product_interaction_service.record_share(
         db, product_id=product_id, user_id=user_id
+    )
+
+
+@router.post("/products/{product_id}/view", response_model=RecordViewResponse)
+def record_product_view(
+    product_id: int,
+    db: Session = Depends(get_db),
+    viewer_user_id: int | None = Depends(get_wp_user_id_optional),
+) -> RecordViewResponse:
+    return product_interaction_service.record_view(
+        db, product_id=product_id, viewer_user_id=viewer_user_id
     )
 
 

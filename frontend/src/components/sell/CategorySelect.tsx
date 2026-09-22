@@ -16,7 +16,7 @@ interface CategorySelectProps {
 }
 
 const selectClass =
-  "glass-panel w-full appearance-none rounded-xl px-4 py-3.5 text-sm text-zinc-100 outline-none focus:border-[#C9A962]/50 disabled:cursor-not-allowed disabled:opacity-50";
+  "glass-panel w-full appearance-none rounded-xl px-4 py-3.5 text-sm text-zinc-900 outline-none focus:border-[#C9A962]/50 disabled:cursor-not-allowed disabled:opacity-50";
 
 export function CategorySelect({
   parentId,
@@ -74,7 +74,7 @@ export function CategorySelect({
           <option value="">親カテゴリーを選択</option>
           {parents.map((cat) => (
             <option key={cat.id} value={cat.id}>
-              {cat.name}（{cat.count}）
+              {cat.name}
             </option>
           ))}
         </select>
@@ -96,7 +96,7 @@ export function CategorySelect({
           </option>
           {childOptions.map((opt) => (
             <option key={opt.id} value={opt.id}>
-              {opt.label}（{opt.count}）
+              {opt.label}
             </option>
           ))}
         </select>

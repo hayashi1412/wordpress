@@ -5,13 +5,14 @@ from __future__ import annotations
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
-from app.models.shop_follow import ShopFollow
 from app.models.user_profile import UserProfile
+from app.services.user_follow_service import _follower_count, _following_count
 from app.schemas.user_profile import (
     UpdateUserProfileRequest,
     UserProfileResponse,
     UserProfileStats,
 )
+from app.services import creator_post_service
 from app.services.product_catalog import catalog
 
 
@@ -19,25 +20,10 @@ def _listing_count(db: Session | None, user_id: int) -> int:
     return catalog.count_listings_by_shop(db, user_id)
 
 
-def _follower_count(db: Session, user_id: int) -> int:
-    return (
-        db.query(ShopFollow)
-        .filter(ShopFollow.shop_id == user_id)
-        .count()
-    )
-
-
-def _following_count(db: Session, user_id: int) -> int:
-    return (
-        db.query(ShopFollow)
-        .filter(ShopFollow.follower_user_id == user_id)
-        .count()
-    )
-
-
 def get_stats(db: Session, user_id: int) -> UserProfileStats:
     return UserProfileStats(
         listing_count=_listing_count(db, user_id),
+        post_count=creator_post_service.count_posts_by_user(db, user_id),
         follower_count=_follower_count(db, user_id),
         following_count=_following_count(db, user_id),
     )

@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import Link from "next/link";
 import { PageShell } from "@/components/layout/PageShell";
@@ -11,7 +11,7 @@ export default function CheckoutCancelPage() {
       </div>
       <Link
         href="/cart"
-        className="mt-6 flex w-full items-center justify-center rounded-full border border-[#C9A962]/50 bg-[#C9A962]/30 py-4 text-base font-bold text-[#E8D5A3]"
+        className="mt-6 flex w-full items-center justify-center rounded-full border border-[#C9A962]/50 bg-[#C9A962]/30 py-4 text-base font-bold text-[#A88632]"
       >
         バッグに戻る
       </Link>

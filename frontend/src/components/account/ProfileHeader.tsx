@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+
 import { useEffect, useRef, useState } from "react";
 import { ProfileSettingsMenu } from "@/components/account/ProfileSettingsMenu";
 
@@ -24,6 +25,7 @@ interface ProfileHeaderProps {
   inboxUnread?: number;
   onUploadAvatar?: (file: File) => Promise<void>;
 }
+
 function BellIcon() {
   return (
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75">
@@ -95,13 +97,8 @@ export function ProfileHeader({
   };
 
   return (
-    <section className="profile-card profile-card-top relative overflow-hidden rounded-t-3xl border border-b-0 border-white/10 p-5">
-      <div
-        className="pointer-events-none absolute -top-10 -right-6 h-28 w-28 rounded-full bg-[#C9A962]/12 blur-3xl"
-        aria-hidden
-      />
-
-      <div className="relative flex items-start gap-4">
+    <section className="profile-hero">
+      <div className="flex items-start gap-3.5">
         <input
           ref={fileInputRef}
           type="file"
@@ -117,9 +114,9 @@ export function ProfileHeader({
           className={`profile-avatar-ring relative shrink-0 rounded-full p-[2px] ${
             canChangeAvatar ? "cursor-pointer" : ""
           } ${uploadingAvatar ? "opacity-70" : ""}`}
-          aria-label={canChangeAvatar ? "プロフィール画像を変更" : "プロフィール画像を編集"}
+          aria-label={canChangeAvatar ? "プロフィール画像を変更" : "プロフィール画像"}
         >
-          <div className="flex h-[72px] w-[72px] items-center justify-center overflow-hidden rounded-full bg-zinc-950 text-xl font-semibold text-[#E8D5A3]">
+          <div className="flex h-16 w-16 items-center justify-center overflow-hidden rounded-full bg-zinc-50 text-lg font-semibold text-[#A88632] ring-1 ring-white/10">
             {displayAvatarSrc ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={displayAvatarSrc} alt="" className="h-full w-full object-cover" />
@@ -128,31 +125,32 @@ export function ProfileHeader({
             )}
           </div>
           {canChangeAvatar && (
-            <span className="absolute inset-0 flex items-center justify-center rounded-full bg-black/45 text-[10px] font-semibold text-white opacity-0 transition hover:opacity-100">
-              {uploadingAvatar ? "登録中…" : "変更"}
+            <span className="absolute inset-0 flex items-center justify-center rounded-full bg-zinc-50 text-[10px] font-medium text-white opacity-0 backdrop-blur-[2px] transition hover:opacity-100">
+              {uploadingAvatar ? "…" : "変更"}
             </span>
           )}
         </button>
-        <div className="min-w-0 flex-1 space-y-0.5">
-          <p className="truncate font-semibold text-zinc-100">{displayName}</p>
-          <p className="truncate text-sm text-[#C9A962]/90">@{username}</p>
+
+        <div className="min-w-0 flex-1 pt-0.5">
+          <p className="truncate text-base font-semibold text-zinc-900">{displayName}</p>
+          <p className="truncate text-sm text-[#C9A962]/85">@{username}</p>
           <Link
             href={PROFILE_EDIT_HREF}
-            className="mt-1 inline-block text-xs font-medium text-zinc-500 hover:text-[#C9A962]"
+            className="mt-1.5 inline-block text-xs text-zinc-500 transition hover:text-[#C9A962]"
           >
             プロフィールを編集
           </Link>
         </div>
 
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1.5 pr-11">
           <Link
             href="/account/inbox"
-            className="relative flex h-10 w-10 items-center justify-center rounded-full border border-white/15 bg-white/5 text-zinc-200 transition hover:bg-white/10"
+            className="liquid-glass-chip relative flex h-9 w-9 items-center justify-center rounded-full text-zinc-500 transition hover:text-zinc-900"
             aria-label="通知・メッセージ"
           >
             <BellIcon />
             {inboxUnread > 0 && (
-              <span className="absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] text-white">
+              <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-0.5 text-[9px] font-semibold text-white">
                 {inboxUnread > 99 ? "99+" : inboxUnread}
               </span>
             )}
@@ -161,40 +159,27 @@ export function ProfileHeader({
         </div>
       </div>
 
-      {avatarError && (
-        <p className="relative mt-2 text-xs text-rose-300">{avatarError}</p>
-      )}
+      {avatarError && <p className="mt-2 text-xs text-rose-300">{avatarError}</p>}
 
-      <div className="relative mt-4 flex justify-around gap-1 text-center">        {stats.map((stat) => (
-          <div key={stat.label} className="min-w-0 flex-1">
-            <p className="text-lg font-semibold tabular-nums text-zinc-50">{stat.value}</p>
-            <p className="text-[11px] text-zinc-500">{stat.label}</p>
+      <div className="profile-stats">
+        {stats.map((stat) => (
+          <div key={stat.label} className="profile-stat">
+            <p className="text-base font-semibold tabular-nums text-zinc-900">{stat.value}</p>
+            <p className="mt-0.5 text-[10px] text-zinc-500">{stat.label}</p>
           </div>
         ))}
       </div>
 
       {bio ? (
-        <p className="relative mt-3 text-sm leading-relaxed text-zinc-400">{bio}</p>
+        <p className="mt-3 text-sm leading-relaxed text-zinc-400">{bio}</p>
       ) : (
-        <p className="relative mt-3 text-sm text-zinc-600">自己紹介を追加しましょう</p>
+        <Link
+          href={PROFILE_EDIT_HREF}
+          className="mt-3 block text-sm text-zinc-500 transition hover:text-zinc-400"
+        >
+          自己紹介を追加しましょう
+        </Link>
       )}
-
-      <div className="relative mt-4 flex gap-2">
-        <Link
-          href="/sell"
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-2 border-[#C9A962]/60 bg-[#C9A962] text-2xl font-light text-zinc-950 shadow-lg shadow-[#C9A962]/20 transition hover:scale-105 active:scale-95"
-          aria-label="出品"
-        >
-          +
-        </Link>
-        <Link
-          href="/account/eve"
-          className="flex flex-1 items-center justify-center rounded-full border border-white/15 bg-white/5 py-2.5 text-xs font-semibold text-zinc-200 transition hover:bg-white/10 active:scale-[0.98]"
-        >
-          Eve
-        </Link>
-      </div>
-
     </section>
   );
 }

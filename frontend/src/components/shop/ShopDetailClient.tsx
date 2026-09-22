@@ -2,14 +2,13 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { PurchaseSheet } from "@/components/purchase/PurchaseSheet";
-import { PurchaseProvider } from "@/contexts/PurchaseContext";
 import { PageShell } from "@/components/layout/PageShell";
 import { getFeedProducts, getShop } from "@/lib/products";
 import { fetchShopFollowStatus, FOLLOW_UPDATED_EVENT } from "@/lib/follows";
+import { formatShopHandle } from "@/lib/eve";
 import type { FeedProduct, ShopItem } from "@/types/feed";
 
-import { ShopProfileGrid } from "./ShopProfileGrid";
+import { ShopProfileFeed, type ShopFeedTab } from "./ShopProfileGrid";
 import { ShopProfileHeader } from "./ShopProfileHeader";
 import { ShopSwipeBackDeck } from "./ShopSwipeBackDeck";
 
@@ -17,19 +16,31 @@ const PAGE_SIZE = 100;
 
 interface ShopDetailClientProps {
   shopId: number;
+  userNicename?: string;
+  initialShop?: ShopItem | null;
+  initialProducts?: FeedProduct[];
+  initialTotal?: number;
 }
 
-export function ShopDetailClient({ shopId }: ShopDetailClientProps) {
-  const [shop, setShop] = useState<ShopItem | null>(null);
-  const [products, setProducts] = useState<FeedProduct[]>([]);
-  const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(true);
+export function ShopDetailClient({
+  shopId,
+  userNicename,
+  initialShop = null,
+  initialProducts = [],
+  initialTotal = 0,
+}: ShopDetailClientProps) {
+  const [shop, setShop] = useState<ShopItem | null>(initialShop);
+  const [products, setProducts] = useState<FeedProduct[]>(initialProducts);
+  const [total, setTotal] = useState(initialTotal);
+  const [loading, setLoading] = useState(!initialShop);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [followerCount, setFollowerCount] = useState(0);
+  const [feedTab, setFeedTab] = useState<ShopFeedTab>("posts");
   const loadingMoreRef = useRef(false);
-  const skipRef = useRef(0);
+  const skipRef = useRef(initialProducts.length);
   const sentinelRef = useRef<HTMLDivElement>(null);
+  const ssrConsumedRef = useRef(Boolean(initialShop));
 
   const loadInitial = useCallback(async () => {
     setLoading(true);
@@ -59,16 +70,21 @@ export function ShopDetailClient({ shopId }: ShopDetailClientProps) {
       skipRef.current = productData.items.length;
     } catch {
       setError("ショップ情報を読み込めませんでした");
-      setShop(null);
-      setProducts([]);
-      setTotal(0);
-      skipRef.current = 0;
+      if (!ssrConsumedRef.current) {
+        setShop(null);
+        setProducts([]);
+        setTotal(0);
+        skipRef.current = 0;
+      }
     } finally {
       setLoading(false);
     }
   }, [shopId]);
 
   useEffect(() => {
+    if (ssrConsumedRef.current) {
+      return;
+    }
     void loadInitial();
   }, [loadInitial]);
 
@@ -77,7 +93,7 @@ export function ShopDetailClient({ shopId }: ShopDetailClientProps) {
       void fetchShopFollowStatus(shopId)
         .then((status) => setFollowerCount(status.follower_count))
         .catch(() => {
-          /* ShopProfileGrid がエラー表示 */
+          /* ShopProfileActions がエラー表示 */
         });
     };
     syncFollowers();
@@ -126,7 +142,7 @@ export function ShopDetailClient({ shopId }: ShopDetailClientProps) {
   const hasMore = products.length < total;
 
   useEffect(() => {
-    if (!hasMore || loading) return;
+    if (!hasMore || loading || feedTab !== "posts") return;
     const sentinel = sentinelRef.current;
     const scrollEl = sentinel?.closest(".app-scroll") as HTMLElement | null;
     if (!sentinel || !scrollEl) return;
@@ -140,49 +156,50 @@ export function ShopDetailClient({ shopId }: ShopDetailClientProps) {
 
     observer.observe(sentinel);
     return () => observer.disconnect();
-  }, [hasMore, loadMore, loading, products.length]);
+  }, [feedTab, hasMore, loadMore, loading, products.length]);
 
   const title = shop?.name ?? `Shop #${shopId}`;
 
   return (
-    <PurchaseProvider>
-      <PageShell title={title} subtitle="ショップ" backHref="/" variant="tab" hideHeader>
-        <ShopSwipeBackDeck>
-        <div className="profile-page pb-2 pt-2">
-          {loading && (
-            <p className="py-12 text-center text-sm text-zinc-400">読み込み中…</p>
-          )}
-          {error && (
-            <p className="glass-panel rounded-xl p-4 text-sm text-rose-300">{error}</p>
-          )}
-          {!loading && !error && shop && (
-            <div className="shop-profile -mx-[var(--space-page-x)] overflow-x-clip">
+    <PageShell title={title} subtitle="ショップ" backHref="/" variant="tab" hideHeader>
+      <ShopSwipeBackDeck>
+          <div className="profile-page -mx-[var(--space-page-x)]">
+            {loading && (
+              <p className="px-[var(--space-page-x)] py-12 text-center text-sm text-zinc-500">
+                読み込み中…
+              </p>
+            )}
+            {error && (
               <div className="px-[var(--space-page-x)]">
-                <ShopProfileHeader
-                  shop={shop}
-                  shopId={shopId}
-                  followerCount={followerCount}
-                  onFollowerCountChange={setFollowerCount}
-                />
+                <p className="glass-panel rounded-xl p-4 text-sm text-rose-300">{error}</p>
               </div>
-
-              <section className="profile-feed">
-                <div className="flex border-b border-white/10 bg-zinc-950/80">
-                  <p className="relative flex-1 py-3 text-center text-xs font-semibold tracking-wide text-[#E8D5A3]">
-                    投稿
-                    <span className="absolute inset-x-6 bottom-0 h-px bg-[#C9A962]" aria-hidden />
-                  </p>
+            )}
+            {!loading && !error && shop && (
+              <>
+                <div className="px-[var(--space-page-x)]">
+                  <ShopProfileHeader
+                    shop={shop}
+                    shopId={shopId}
+                    shopHandle={userNicename ? formatShopHandle(userNicename) : undefined}
+                    followerCount={followerCount}
+                    onFollowerCountChange={setFollowerCount}
+                  />
                 </div>
 
-                <ShopProfileGrid products={products} loadingMore={loadingMore} />
-                {hasMore && <div ref={sentinelRef} className="h-px w-full" aria-hidden />}
-              </section>
-            </div>
-          )}
-        </div>
-        </ShopSwipeBackDeck>
-      </PageShell>
-      <PurchaseSheet />
-    </PurchaseProvider>
+                <ShopProfileFeed
+                  tab={feedTab}
+                  onTabChange={setFeedTab}
+                  products={products}
+                  shopId={shopId}
+                  loadingMore={loadingMore}
+                />
+                {hasMore && feedTab === "posts" && (
+                  <div ref={sentinelRef} className="h-px w-full" aria-hidden />
+                )}
+              </>
+            )}
+          </div>
+      </ShopSwipeBackDeck>
+    </PageShell>
   );
 }

@@ -1,22 +1,21 @@
 "use client";
 
 import { animate, motion, useMotionValue, useTransform } from "framer-motion";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { collectProductImages } from "@/lib/product-images";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { FeedProductMedia } from "./FeedProductMedia";
+import { collectProductImages } from "@/lib/product-images";
 import type { FeedProduct } from "@/types/feed";
 
-/** ショップ遷移は右スワイプのみ（左は商品画像カルーセル用） */
+/** ショップ遷移は右スワイプ */
 export const SHOP_SWIPE_DIRECTION = "right" as const;
 
 const COMMIT_RATIO = 0.28;
 const MIN_COMMIT_PX = 56;
 const VELOCITY_COMMIT = 0.45;
-/** iOS/Android の画面端「戻る」ジェスチャーと競合しないよう左端を避ける */
+/** iOS/Android の画面端ジェスチャーと競合しないよう右端を避ける */
 const EDGE_GUARD_PX = 48;
-const LOCK_PX = 10;
-const HORIZONTAL_BIAS = 1.15;
-const IMAGE_SWIPE_MIN = 44;
+const LOCK_PX = 6;
+const HORIZONTAL_BIAS = 0.9;
 
 interface FeedSlideDeckProps {
   product: FeedProduct;
@@ -27,8 +26,7 @@ interface FeedSlideDeckProps {
   onGoShop: () => void;
 }
 
-/** renderRightActions 相当: 右スワイプで露出するショップマイページプレビュー */
-function ShopRightAction({
+function ShopRevealAction({
   shopName,
   shopId,
   category,
@@ -58,7 +56,7 @@ function ShopRightAction({
         className="mt-6 text-center text-xs text-zinc-500"
         style={{ opacity: 0.35 + progress * 0.65 }}
       >
-        {exiting ? "マイページへ移動中…" : "右にスワイプしてマイページへ"}
+        {exiting ? "ショップへ移動中…" : "右にスワイプしてショップへ"}
       </p>
     </div>
   );
@@ -76,13 +74,12 @@ export function FeedSlideDeck({
   const [width, setWidth] = useState(0);
   const [dragging, setDragging] = useState(false);
   const [exiting, setExiting] = useState(false);
-  const [imageIndex, setImageIndex] = useState(0);
   const navigatedRef = useRef(false);
 
-  const productImages = useMemo(() => collectProductImages(product), [product]);
-  const hasMultipleImages = productImages.length > 1;
+  const images = collectProductImages(product);
+  const hasMultipleImages = images.length > 1;
 
-  /** 指の移動量（右スワイプで正）。商品レイヤーの x と同符号にして追従させる */
+  /** 指の移動量（右スワイプで正）。商品レイヤーが右へスライドしてショップを露出 */
   const dragX = useMotionValue(0);
   const productX = useTransform(dragX, (v) => {
     const w = width || 0;
@@ -98,6 +95,7 @@ export function FeedSlideDeck({
     startY: 0,
     startTime: 0,
     active: false,
+    watching: false,
     locked: null as "h" | "v" | null,
   });
 
@@ -121,12 +119,9 @@ export function FeedSlideDeck({
       setProgressRatio(0);
       navigatedRef.current = false;
       gesture.current.active = false;
+      gesture.current.watching = false;
     }
   }, [isActive, dragX]);
-
-  useEffect(() => {
-    setImageIndex(0);
-  }, [product.id]);
 
   const snapBack = useCallback(() => {
     animate(dragX, 0, {
@@ -161,22 +156,23 @@ export function FeedSlideDeck({
       const rect = deckRef.current?.getBoundingClientRect();
       if (!rect) return;
       const localX = e.clientX - rect.left;
-      if (localX < EDGE_GUARD_PX) return;
+      if (localX > rect.width - EDGE_GUARD_PX) return;
 
       gesture.current = {
         startX: e.clientX,
         startY: e.clientY,
         startTime: Date.now(),
-        active: true,
+        active: !hasMultipleImages,
+        watching: hasMultipleImages,
         locked: null,
       };
     },
-    [isActive, exiting]
+    [isActive, exiting, hasMultipleImages]
   );
 
   const handlePointerMove = useCallback(
     (e: React.PointerEvent) => {
-      if (!gesture.current.active || exiting) return;
+      if ((!gesture.current.active && !gesture.current.watching) || exiting) return;
 
       const dx = e.clientX - gesture.current.startX;
       const dy = e.clientY - gesture.current.startY;
@@ -187,20 +183,32 @@ export function FeedSlideDeck({
           Math.abs(dx) >= Math.abs(dy) * HORIZONTAL_BIAS ? "h" : "v";
       }
 
-      if (gesture.current.locked === "v") return;
+      if (gesture.current.locked === "v") {
+        gesture.current.watching = false;
+        return;
+      }
 
-      if (gesture.current.locked === "h") {
-        if (dx > 0) {
-          e.preventDefault();
-          if (!deckRef.current?.hasPointerCapture(e.pointerId)) {
-            deckRef.current?.setPointerCapture(e.pointerId);
-          }
-          setDragging(true);
-          const next = Math.min(dx, width || dx);
-          dragX.set(next);
-          setProgressRatio(width > 0 ? next / width : 0);
+      if (gesture.current.locked === "h" && dx < 0) {
+        gesture.current.active = false;
+        gesture.current.watching = false;
+        gesture.current.locked = null;
+        setDragging(false);
+        return;
+      }
+
+      if (gesture.current.locked === "h" && dx > 0) {
+        if (gesture.current.watching) {
+          gesture.current.watching = false;
+          gesture.current.active = true;
         }
-        // 左スワイプはショップ操作にしない（pointerUp で画像切替）
+        e.preventDefault();
+        if (!deckRef.current?.hasPointerCapture(e.pointerId)) {
+          deckRef.current?.setPointerCapture(e.pointerId);
+        }
+        setDragging(true);
+        const next = Math.min(dx, width || dx);
+        dragX.set(next);
+        setProgressRatio(width > 0 ? next / width : 0);
       }
     },
     [dragX, exiting, width]
@@ -208,13 +216,15 @@ export function FeedSlideDeck({
 
   const handlePointerUp = useCallback(
     (e: React.PointerEvent) => {
-      if (!gesture.current.active) return;
+      if (!gesture.current.active && !gesture.current.watching) return;
 
       const dx = e.clientX - gesture.current.startX;
       const dt = Math.max(Date.now() - gesture.current.startTime, 1);
       const vx = dx / dt;
       const locked = gesture.current.locked;
+      const wasActive = gesture.current.active;
       gesture.current.active = false;
+      gesture.current.watching = false;
       gesture.current.locked = null;
       setDragging(false);
 
@@ -226,14 +236,8 @@ export function FeedSlideDeck({
         /* released */
       }
 
-      if (locked === "h" && dx <= -IMAGE_SWIPE_MIN && hasMultipleImages) {
-        setImageIndex((i) => (i + 1) % productImages.length);
-        snapBack();
-        return;
-      }
-
-      if (locked !== "h" || dx <= 0 || exiting) {
-        snapBack();
+      if (!wasActive || locked !== "h" || dx <= 0 || exiting) {
+        if (wasActive) snapBack();
         return;
       }
 
@@ -248,23 +252,24 @@ export function FeedSlideDeck({
       }
       snapBack();
     },
-    [commitToShop, exiting, hasMultipleImages, productImages.length, snapBack, width]
+    [commitToShop, exiting, snapBack, width]
   );
 
   const handlePointerCancel = useCallback(() => {
     gesture.current.active = false;
+    gesture.current.watching = false;
     gesture.current.locked = null;
     setDragging(false);
     if (!exiting) snapBack();
   }, [exiting, snapBack]);
 
   const onMediaTap = useCallback(() => {
-    if (dragX.get() > 12 || exiting || dragging) return;
+    if (Math.abs(dragX.get()) > 12 || exiting || dragging) return;
     onTap();
   }, [dragX, dragging, exiting, onTap]);
 
-  const renderRightActions: ReactNode = (
-    <ShopRightAction
+  const renderShopAction: ReactNode = (
+    <ShopRevealAction
       shopName={shopName}
       shopId={shopId}
       category={product.category}
@@ -276,23 +281,20 @@ export function FeedSlideDeck({
   return (
     <div
       ref={deckRef}
-      className="feed-deck relative h-full w-full overflow-hidden"
+      className="feed-deck relative z-[1] h-full w-full overflow-hidden"
       style={{ touchAction: "pan-y pinch-zoom" }}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerCancel}
     >
-      {/* 背面: ショッププレビュー（固定）。前面: 商品が dragX と同方向にスライド */}
-      <div className="absolute inset-0 z-0">{renderRightActions}</div>
+      <div className="absolute inset-0 z-0">{renderShopAction}</div>
 
       <motion.div className="absolute inset-0 z-10" style={{ x: productX }}>
         <FeedProductMedia
           product={product}
           isActive={isActive}
           onTap={onMediaTap}
-          imageIndex={imageIndex}
-          onImageIndexChange={setImageIndex}
           swipeHandledByDeck
           shopSwipeActive={dragging || progressRatio > 0.02}
         />

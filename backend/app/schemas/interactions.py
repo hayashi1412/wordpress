@@ -5,6 +5,7 @@ class ProductInteractionStats(BaseModel):
     product_id: int
     like_count: int = 0
     share_count: int = 0
+    view_count: int = 0
     liked_by_me: bool = False
 
 
@@ -25,3 +26,8 @@ class ToggleLikeResponse(BaseModel):
 class ShareProductResponse(BaseModel):
     product_id: int
     share_count: int
+
+
+class RecordViewResponse(BaseModel):
+    product_id: int
+    view_count: int

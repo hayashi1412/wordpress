@@ -4,13 +4,13 @@ import Link from "next/link";
 
 export function TopHeader() {
   return (
-    <header className="feed-top-header pointer-events-none absolute top-0 right-0 left-0 z-30 px-4 pt-4">
-      <div className="pointer-events-auto rounded-2xl border border-white/15 bg-black/35 px-4 py-3 shadow-lg backdrop-blur-sm">
-        <div className="flex items-center justify-between gap-3">
+    <header className="feed-top-header pointer-events-none absolute inset-x-0 top-0 z-30">
+      <div className="feed-header-bar pointer-events-auto px-4 py-2.5 pt-[max(0.75rem,env(safe-area-inset-top))]">
+        <div className="flex items-center justify-between gap-3 pr-11">
           <Link
             href="/"
             prefetch={false}
-            className="text-sm font-bold tracking-[0.2em] text-zinc-50"
+            className="text-sm font-bold tracking-[0.2em] text-zinc-50 drop-shadow-sm"
           >
             NEVERS
           </Link>
@@ -18,21 +18,21 @@ export function TopHeader() {
             <Link
               href="/search"
               prefetch={false}
-              className="rounded-full px-3 py-2 text-[11px] font-medium leading-relaxed text-zinc-300 transition hover:bg-white/10 hover:text-white"
+              className="rounded-full px-3 py-2 text-[11px] font-medium leading-relaxed text-zinc-200/90 transition hover:text-white"
             >
               検索
             </Link>
             <Link
               href="/categories"
               prefetch={false}
-              className="rounded-full px-3 py-2 text-[11px] font-medium leading-relaxed text-zinc-300 transition hover:bg-white/10 hover:text-white"
+              className="rounded-full px-3 py-2 text-[11px] font-medium leading-relaxed text-zinc-200/90 transition hover:text-white"
             >
               Shop
             </Link>
             <Link
               href="/cart"
               prefetch={false}
-              className="rounded-full p-2 text-zinc-300 transition hover:bg-white/10 hover:text-white"
+              className="rounded-full p-2 text-zinc-200/90 transition hover:text-white"
               aria-label="カート"
             >
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">

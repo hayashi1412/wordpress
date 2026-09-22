@@ -47,16 +47,27 @@ class WordPressJWTClient:
     def _validate_url(self) -> str:
         return f"{self.base_url}/wp-json/jwt-auth/v1/token/validate"
 
-    def authenticate(self, username: str, password: str) -> dict[str, Any]:
-        """
-        WordPress でログインし JWT を取得する。
-        username にはメールアドレスも指定可能（WP の wp_authenticate 仕様）。
-        """
+    def _post_token(
+        self,
+        username: str,
+        password: str,
+        *,
+        as_json: bool,
+    ) -> httpx.Response:
+        headers = {"Accept": "application/json"}
         try:
-            response = self._client().post(
+            if as_json:
+                return self._client().post(
+                    self._token_url(),
+                    json={"username": username, "password": password},
+                    headers={**headers, "Content-Type": "application/json"},
+                    follow_redirects=False,
+                )
+            return self._client().post(
                 self._token_url(),
-                json={"username": username, "password": password},
-                headers={"Content-Type": "application/json", "Accept": "application/json"},
+                data={"username": username, "password": password},
+                headers=headers,
+                follow_redirects=False,
             )
         except httpx.RequestError as exc:
             logger.exception("WordPress JWT request failed")
@@ -65,6 +76,13 @@ class WordPressJWTClient:
                 detail=f"WordPress への接続に失敗しました: {exc}",
             ) from exc
 
+    def _parse_token_response(self, response: httpx.Response) -> dict[str, Any]:
+        if response.status_code in {301, 302, 303, 307, 308}:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="メールアドレスまたはパスワードが正しくありません",
+            )
+
         if response.status_code >= 400:
             detail = self._extract_error_message(response)
             raise HTTPException(
@@ -72,13 +90,46 @@ class WordPressJWTClient:
                 detail=detail,
             )
 
-        data = response.json()
+        try:
+            data = response.json()
+        except ValueError as exc:
+            logger.warning(
+                "WordPress JWT login returned non-JSON (status=%s, body=%r)",
+                response.status_code,
+                (response.text or "")[:200],
+            )
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="WordPress からの応答を解析できませんでした",
+            ) from exc
+
         if not isinstance(data, dict) or not data.get("token"):
             raise HTTPException(
                 status_code=status.HTTP_502_BAD_GATEWAY,
                 detail="WordPress からトークンを取得できませんでした",
             )
         return data
+
+    def authenticate(self, username: str, password: str) -> dict[str, Any]:
+        """
+        WordPress でログインし JWT を取得する。
+        username にはメールアドレスも指定可能（WP の wp_authenticate 仕様）。
+        """
+        last_error: HTTPException | None = None
+        for as_json in (True, False):
+            response = self._post_token(username, password, as_json=as_json)
+            try:
+                return self._parse_token_response(response)
+            except HTTPException as exc:
+                last_error = exc
+                if exc.status_code != status.HTTP_401_UNAUTHORIZED:
+                    raise
+        if last_error is not None:
+            raise last_error
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="認証に失敗しました",
+        )
 
     def validate_token(self, token: str) -> dict[str, Any]:
         try:
@@ -88,12 +139,19 @@ class WordPressJWTClient:
                     "Authorization": f"Bearer {token}",
                     "Accept": "application/json",
                 },
+                follow_redirects=False,
             )
         except httpx.RequestError as exc:
             raise HTTPException(
                 status_code=status.HTTP_502_BAD_GATEWAY,
                 detail=f"WordPress への接続に失敗しました: {exc}",
             ) from exc
+
+        if response.status_code in {301, 302, 303, 307, 308}:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="ログインの有効期限が切れました。再度ログインしてください。",
+            )
 
         if response.status_code >= 400:
             detail = self._extract_error_message(response)
@@ -110,12 +168,19 @@ class WordPressJWTClient:
             response = self._client().get(
                 url,
                 headers={"Authorization": f"Bearer {token}", "Accept": "application/json"},
+                follow_redirects=False,
             )
         except httpx.RequestError as exc:
             raise HTTPException(
                 status_code=status.HTTP_502_BAD_GATEWAY,
                 detail=f"WordPress ユーザー情報の取得に失敗しました: {exc}",
             ) from exc
+
+        if response.status_code in {301, 302, 303, 307, 308}:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="ログインの有効期限が切れました。再度ログインしてください。",
+            )
 
         if response.status_code >= 400:
             detail = self._extract_error_message(response)

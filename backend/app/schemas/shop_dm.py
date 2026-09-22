@@ -7,6 +7,9 @@ class ShopDmMessage(BaseModel):
     id: int
     sender_user_id: int
     body: str
+    image_url: str | None = None
+    file_url: str | None = None
+    file_name: str | None = None
     created_at: datetime
     is_mine: bool = False
 
@@ -21,4 +24,4 @@ class ShopDmThread(BaseModel):
 
 
 class SendShopDmRequest(BaseModel):
-    body: str = Field(min_length=1, max_length=2000)
+    body: str = Field(default="", max_length=2000)

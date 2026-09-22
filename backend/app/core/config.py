@@ -55,6 +55,11 @@ class Settings(BaseSettings):
     DEFAULT_SHOP_ID: int = 1
     DEFAULT_SHOP_NAME: str = "NEVERS"
 
+    # Eve 公式アカウント（user_nicename）。ID が分かる場合は EVE_SHOP_USER_ID で上書き可
+    EVE_USER_NICENAME: str = "eve"
+    EVE_LOGIN_EMAIL: str = "info@nevers.me"
+    EVE_SHOP_USER_ID: int = 0
+
     # 商品データソース: auto | woocommerce | mysql | local
     PRODUCT_SOURCE: str = "auto"
     PRODUCT_CACHE_TTL_SECONDS: int = 300
@@ -64,6 +69,8 @@ class Settings(BaseSettings):
     WOOCOMMERCE_CONSUMER_KEY: str = ""
     WOOCOMMERCE_CONSUMER_SECRET: str = ""
     WOOCOMMERCE_VERIFY_SSL: bool = True
+    WOOCOMMERCE_TIMEOUT_SECONDS: float = 90.0
+    WOOCOMMERCE_MAX_PRODUCT_PAGES: int = 10
 
     # WordPress サイト URL（未設定時は WOOCOMMERCE_URL / SHOP_BASE_URL を使用）
     WORDPRESS_URL: str = ""
@@ -83,6 +90,22 @@ class Settings(BaseSettings):
     STRIPE_CANCEL_URL: str = "http://localhost:3000/checkout/cancel"
     # WooCommerce 注文ステータス（processing または completed）
     STRIPE_ORDER_STATUS: str = "processing"
+
+    @field_validator("EVE_SHOP_USER_ID", mode="before")
+    @classmethod
+    def coerce_eve_shop_user_id(cls, value: object) -> int:
+        if value is None:
+            return 0
+        if isinstance(value, str):
+            text = value.split("#", 1)[0].strip()
+            if not text:
+                return 0
+            value = text
+        try:
+            parsed = int(value)  # type: ignore[arg-type]
+            return parsed if parsed > 0 else 0
+        except (TypeError, ValueError):
+            return 0
 
     @field_validator(
         "WOOCOMMERCE_URL",

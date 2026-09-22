@@ -49,3 +49,29 @@ export function getChildCategoryOptions(
   if (!byId.has(parentId)) return [];
   return walk(parentId, []);
 }
+
+/** 葉カテゴリー ID から親子選択 UI 用の ID を解決 */
+export function resolveCategoryChain(
+  categories: WCCategoryItem[],
+  leafId: number
+): { parentId: number; childId: number } | null {
+  const byId = new Map(categories.map((c) => [c.id, c]));
+  const leaf = byId.get(leafId);
+  if (!leaf) return null;
+
+  if (leaf.parent === 0) {
+    return { parentId: leaf.id, childId: leaf.id };
+  }
+
+  let current = leaf;
+  while (current.parent !== 0) {
+    const parent = byId.get(current.parent);
+    if (!parent) break;
+    if (parent.parent === 0) {
+      return { parentId: parent.id, childId: leafId };
+    }
+    current = parent;
+  }
+
+  return { parentId: leaf.parent, childId: leafId };
+}

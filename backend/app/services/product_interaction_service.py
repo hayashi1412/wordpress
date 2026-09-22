@@ -6,8 +6,10 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.models.product_interaction import ProductLike, ProductShareEvent
+from app.models.product_view import ProductView
 from app.schemas.interactions import (
     ProductInteractionStats,
+    RecordViewResponse,
     ShareProductResponse,
     ToggleLikeResponse,
 )
@@ -37,6 +39,13 @@ def get_stats_for_products(
         .all()
     )
 
+    view_counts = dict(
+        db.query(ProductView.product_id, func.count(ProductView.id))
+        .filter(ProductView.product_id.in_(unique_ids))
+        .group_by(ProductView.product_id)
+        .all()
+    )
+
     liked_ids: set[int] = set()
     if viewer_user_id:
         liked_ids = {
@@ -54,6 +63,7 @@ def get_stats_for_products(
             product_id=pid,
             like_count=int(like_counts.get(pid, 0)),
             share_count=int(share_counts.get(pid, 0)),
+            view_count=int(view_counts.get(pid, 0)),
             liked_by_me=pid in liked_ids,
         )
         for pid in unique_ids
@@ -105,6 +115,24 @@ def record_share(
         or 0
     )
     return ShareProductResponse(product_id=product_id, share_count=int(share_count))
+
+
+def record_view(
+    db: Session,
+    *,
+    product_id: int,
+    viewer_user_id: int | None = None,
+) -> RecordViewResponse:
+    db.add(ProductView(product_id=product_id, viewer_user_id=viewer_user_id))
+    db.commit()
+
+    view_count = (
+        db.query(func.count(ProductView.id))
+        .filter(ProductView.product_id == product_id)
+        .scalar()
+        or 0
+    )
+    return RecordViewResponse(product_id=product_id, view_count=int(view_count))
 
 
 def list_liked_product_ids(db: Session, user_id: int, limit: int = 100) -> list[int]:

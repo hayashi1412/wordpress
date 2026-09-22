@@ -84,18 +84,33 @@ export function authHeaders(): HeadersInit {
 }
 
 export async function login(payload: LoginPayload): Promise<TokenResponse> {
-  const res = await fetch("/api/auth/login", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "application/json" },
-    body: JSON.stringify(payload),
-  });
+  let res: Response;
+  try {
+    res = await fetch("/api/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify(payload),
+    });
+  } catch {
+    throw new Error(
+      "APIサーバーに接続できません。バックエンド（:3001）の起動を確認してください。"
+    );
+  }
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
-    const detail =
-      typeof body?.detail === "string"
-        ? body.detail
-        : "ログインに失敗しました";
-    throw new Error(detail);
+    let detail: string | undefined;
+    if (body && typeof body === "object" && "detail" in body) {
+      const raw = (body as { detail: unknown }).detail;
+      if (typeof raw === "string") {
+        detail = raw;
+      } else if (Array.isArray(raw) && raw.length > 0) {
+        const first = raw[0];
+        if (first && typeof first === "object" && "msg" in first) {
+          detail = String((first as { msg: unknown }).msg);
+        }
+      }
+    }
+    throw new Error(detail ?? `ログインに失敗しました（HTTP ${res.status}）`);
   }
   return res.json() as Promise<TokenResponse>;
 }

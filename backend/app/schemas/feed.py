@@ -5,6 +5,7 @@ class FeedProduct(BaseModel):
     id: int
     name: str
     price: int
+    shipping_fee: int = 0
     shop_id: int = 1
     shop_name: str | None = None
     shop_logo_url: str | None = None
@@ -13,9 +14,11 @@ class FeedProduct(BaseModel):
     video_url: str | None = None
     description: str | None = None
     category: str | None = None
+    tags: list[str] = Field(default_factory=list)
     in_stock: bool = True
     colors: list[str] = Field(default_factory=list)
     sizes: list[str] = Field(default_factory=list)
+    status: str | None = None
 
 
 class ShopItem(BaseModel):

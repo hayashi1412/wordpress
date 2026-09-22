@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from html import unescape
+from urllib.parse import unquote, urlparse
 
 from app.core.config import settings
 from app.schemas.feed import CategoryItem, FeedProduct, ShopItem, TagItem
@@ -37,6 +38,7 @@ class RawProduct:
     id: int
     name: str
     price: int
+    shipping_fee: int = 0
     description: str | None = None
     short_description: str | None = None
     image_url: str | None = None
@@ -51,6 +53,7 @@ class RawProduct:
     shop_logo_url: str | None = None
     in_stock: bool = True
     is_published: bool = True
+    wc_status: str | None = None
 
 
 def strip_html(text: str | None) -> str | None:
@@ -87,6 +90,56 @@ def normalize_product_description(text: str | None) -> str | None:
     return cleaned or None
 
 
+def pick_leaf_category_display(
+    categories: list[dict] | None,
+    *,
+    id_key: str = "id",
+    name_key: str = "name",
+    parent_key: str = "parent",
+) -> str | None:
+    """商品に紐づくカテゴリのうち、末端（子）カテゴリ名を返す"""
+    if not categories:
+        return None
+
+    parsed: list[tuple[int, str, int]] = []
+    for cat in categories:
+        if not isinstance(cat, dict):
+            continue
+        try:
+            cat_id = int(cat.get(id_key))
+            parent = int(cat.get(parent_key) or 0)
+        except (TypeError, ValueError):
+            continue
+        name = str(cat.get(name_key) or "").strip()
+        if not name:
+            continue
+        parsed.append((cat_id, name, parent))
+
+    if not parsed:
+        return None
+
+    by_id = {cat_id: (name, parent) for cat_id, name, parent in parsed}
+
+    def depth(cat_id: int, seen: set[int] | None = None) -> int:
+        if seen is None:
+            seen = set()
+        if cat_id in seen:
+            return 0
+        seen.add(cat_id)
+        _name, parent = by_id[cat_id]
+        if parent <= 0:
+            return 0
+        if parent in by_id:
+            return 1 + depth(parent, seen)
+        return 1
+
+    _deepest_id, deepest_name, _ = max(
+        parsed,
+        key=lambda item: (depth(item[0]), item[0]),
+    )
+    return deepest_name
+
+
 def extract_category(categories: str | None) -> str | None:
     """表示用カテゴリ: 子カテゴリ（階層の末端）を優先"""
     if not categories:
@@ -103,7 +156,7 @@ def extract_category(categories: str | None) -> str | None:
     # 親カテゴリ名以外があれば子カテゴリとして採用
     child_names = [name for name in leaves if name not in NEVERS_CATEGORIES]
     if child_names:
-        return child_names[0]
+        return child_names[-1]
     return leaves[-1]
 
 
@@ -186,6 +239,7 @@ def raw_to_feed(
         id=raw.id,
         name=raw.name,
         price=raw.price,
+        shipping_fee=raw.shipping_fee,
         shop_id=raw.shop_id,
         shop_name=raw.shop_name,
         shop_logo_url=raw.shop_logo_url,
@@ -194,9 +248,11 @@ def raw_to_feed(
         video_url=video,
         description=desc,
         category=raw.primary_category or extract_category(raw.categories),
+        tags=parse_tag_names(raw.tags),
         in_stock=raw.in_stock,
         colors=colors,
         sizes=sizes,
+        status=raw.wc_status,
     )
 
 
@@ -206,10 +262,14 @@ def filter_products(
     category: str | None = None,
     tag: str | None = None,
     shop_id: int | None = None,
+    shop_ids: list[int] | None = None,
 ) -> list[RawProduct]:
-    published = [p for p in items if p.is_published and p.price > 0]
+    published = [p for p in items if is_listable_product(p)]
     if shop_id is not None:
         published = [p for p in published if p.shop_id == shop_id]
+    if shop_ids is not None:
+        allowed = set(shop_ids)
+        published = [p for p in published if p.shop_id in allowed]
     if category:
         published = [p for p in published if p.categories and category in p.categories]
     if tag:
@@ -242,15 +302,103 @@ def sort_recommended(items: list[RawProduct]) -> list[RawProduct]:
     return sorted(items, key=sort_key, reverse=True)
 
 
+def is_listable_product(product: RawProduct) -> bool:
+    """公開済み・価格ありの商品のみ一覧に載せる（下書きは除外）"""
+    if not product.is_published or product.price <= 0:
+        return False
+    status = (product.wc_status or "publish").strip().lower()
+    return status not in ("draft", "auto-draft", "trash", "pending", "private")
+
+
+def is_own_listing(product: RawProduct) -> bool:
+    """マイページ出品タブ用（下書きを含む、ゴミ箱は除外）"""
+    status = (product.wc_status or "publish").strip().lower()
+    return status not in ("trash", "auto-draft")
+
+
+def _cover_identity(url: str | None) -> str | None:
+    """同一画像ファイルを同じキーに正規化（クエリ・-scaled 差分を無視）"""
+    if not url:
+        return None
+    path = unquote(urlparse(url).path).lower()
+    path = re.sub(r"-scaled(?=\.[a-z]+$)", "", path, flags=re.I)
+    return path or None
+
+
+def _product_cover_candidates(
+    products: list[RawProduct],
+    *,
+    prefer_name: str | None = None,
+) -> list[str]:
+    """商品群から代表画像候補を収集（同一ファイルの重複なし）"""
+    ordered = sorted(
+        products,
+        key=lambda product: (
+            0
+            if prefer_name
+            and (product.primary_category or "").strip() == prefer_name
+            else 1,
+            product.id,
+        ),
+    )
+    urls: list[str] = []
+    seen: set[str] = set()
+    for product in ordered:
+        for image_url in collect_image_urls(product):
+            identity = _cover_identity(image_url)
+            if not identity or identity in seen:
+                continue
+            seen.add(identity)
+            urls.append(image_url)
+    return urls
+
+
+def _build_global_cover_pool(items: list[RawProduct]) -> list[str]:
+    published = [product for product in items if product.is_published]
+    return _product_cover_candidates(published)
+
+
+def _pick_unique_cover(
+    candidates: list[str],
+    used_identities: set[str],
+    global_pool: list[str],
+) -> str | None:
+    for image_url in candidates:
+        identity = _cover_identity(image_url)
+        if identity and identity not in used_identities:
+            return image_url
+    for image_url in global_pool:
+        identity = _cover_identity(image_url)
+        if identity and identity not in used_identities:
+            return image_url
+    return None
+
+
+def _category_cover_candidates(matching: list[RawProduct], name: str) -> list[str]:
+    """カテゴリ代表画像の候補（重複 URL なし、子カテゴリ一致を優先）"""
+    return _product_cover_candidates(matching, prefer_name=name)
+
+
 def build_categories(items: list[RawProduct]) -> list[CategoryItem]:
     result: list[CategoryItem] = []
+    used_identities: set[str] = set()
+    global_pool = _build_global_cover_pool(items)
+
     for name in NEVERS_CATEGORIES:
         matching = [
             p for p in items if p.is_published and p.categories and name in p.categories
         ]
         if not matching:
             continue
-        cover = next((p.image_url for p in matching if p.image_url), None)
+
+        candidates = _category_cover_candidates(matching, name)
+        cover = _pick_unique_cover(candidates, used_identities, global_pool)
+
+        if cover:
+            identity = _cover_identity(cover)
+            if identity:
+                used_identities.add(identity)
+
         result.append(
             CategoryItem(
                 slug=name,
@@ -284,10 +432,15 @@ def build_shops(items: list[RawProduct]) -> list[ShopItem]:
     return [ShopItem.model_validate(row) for row in ranked]
 
 
+def _tag_cover_candidates(matching: list[RawProduct]) -> list[str]:
+    """タグ代表画像の候補（重複 URL なし）"""
+    return _product_cover_candidates(matching)
+
+
 def build_tags(items: list[RawProduct], limit: int = 24) -> list[TagItem]:
     frequency: dict[str, int] = {}
-    cover: dict[str, str | None] = {}
     display_names: dict[str, str] = {}
+    products_by_tag: dict[str, list[RawProduct]] = {}
 
     for product in items:
         if not product.is_published or not product.tags:
@@ -297,17 +450,38 @@ def build_tags(items: list[RawProduct], limit: int = 24) -> list[TagItem]:
                 continue
             key = normalize_tag_key(name)
             frequency[key] = frequency.get(key, 0) + 1
-            if key not in cover and product.image_url:
-                cover[key] = product.image_url
             if key not in display_names:
                 display_names[key] = name
+            products_by_tag.setdefault(key, []).append(product)
 
-    ranked = sorted(frequency.keys(), key=lambda k: (-frequency[k], display_names[k]))[:limit]
-    return [
-        TagItem(
-            slug=display_names[key],
-            name=f"#{display_names[key]}",
-            image_url=cover.get(key),
-        )
-        for key in ranked
+    ranked = sorted(frequency.keys(), key=lambda k: (-frequency[k], display_names[k]))[
+        :limit
     ]
+
+    used_identities: set[str] = set()
+    global_pool = _build_global_cover_pool(items)
+    result: list[TagItem] = []
+    for key in ranked:
+        seen_product_ids: set[int] = set()
+        matching: list[RawProduct] = []
+        for product in products_by_tag.get(key, []):
+            if product.id in seen_product_ids:
+                continue
+            seen_product_ids.add(product.id)
+            matching.append(product)
+
+        candidates = _tag_cover_candidates(matching)
+        cover = _pick_unique_cover(candidates, used_identities, global_pool)
+        if cover:
+            identity = _cover_identity(cover)
+            if identity:
+                used_identities.add(identity)
+
+        result.append(
+            TagItem(
+                slug=display_names[key],
+                name=f"#{display_names[key]}",
+                image_url=cover,
+            )
+        )
+    return result

@@ -1,4 +1,4 @@
-import Link from "next/link";
+﻿import Link from "next/link";
 import { PageShell } from "@/components/layout/PageShell";
 
 export default function ContactPage() {
@@ -14,7 +14,7 @@ export default function ContactPage() {
             <input
               type="text"
               name="name"
-              className="mt-1 w-full rounded-xl border border-white/15 bg-black/30 px-3 py-2.5 text-zinc-100 outline-none focus:border-[#C9A962]/40"
+              className="mt-1 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2.5 text-zinc-900 outline-none focus:border-[#C9A962]/40"
             />
           </label>
           <label className="block">
@@ -22,7 +22,7 @@ export default function ContactPage() {
             <input
               type="email"
               name="email"
-              className="mt-1 w-full rounded-xl border border-white/15 bg-black/30 px-3 py-2.5 text-zinc-100 outline-none focus:border-[#C9A962]/40"
+              className="mt-1 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2.5 text-zinc-900 outline-none focus:border-[#C9A962]/40"
             />
           </label>
           <label className="block">
@@ -30,16 +30,16 @@ export default function ContactPage() {
             <textarea
               name="message"
               rows={5}
-              className="mt-1 w-full resize-none rounded-xl border border-white/15 bg-black/30 px-3 py-2.5 text-zinc-100 outline-none focus:border-[#C9A962]/40"
+              className="mt-1 w-full resize-none rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2.5 text-zinc-900 outline-none focus:border-[#C9A962]/40"
             />
           </label>
           <button
             type="button"
-            className="w-full rounded-full border border-[#C9A962]/40 bg-[#C9A962]/20 py-3 text-sm font-semibold text-[#E8D5A3]"
+            className="w-full rounded-full border border-[#C9A962]/40 bg-[#C9A962]/20 py-3 text-sm font-semibold text-[#A88632]"
           >
             送信（デモ）
           </button>
-          <p className="text-xs text-zinc-600">
+          <p className="text-xs text-zinc-500">
             ※ 送信機能はバックエンド連携後に有効化します。お急ぎの場合は{" "}
             <Link href="https://nevers.me" className="text-[#C9A962] hover:underline">
               nevers.me

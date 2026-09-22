@@ -3,18 +3,38 @@
 from fastapi import APIRouter, Depends, File, Header, HTTPException, Query, UploadFile, status
 from sqlalchemy.orm import Session
 
-from app.api.deps_wp import extract_bearer_token, get_wp_user_id_required
+from app.api.deps_wp import extract_bearer_token, get_wp_user_id_optional, get_wp_user_id_required
 from app.core.config import settings
 from app.core.database import get_db
 from app.schemas.feed import FeedProductList
-from app.schemas.user_profile import UpdateUserProfileRequest, UserProfileResponse
-from app.services import user_profile_service
+from app.schemas.user_follow import UserFollowStatus
+from app.schemas.user_profile import PublicUserLookup, UpdateUserProfileRequest, UserProfileResponse
+from app.services import user_follow_service, user_profile_service
 from app.services.product_catalog import catalog
 from app.services.wordpress_media_client import IMAGE_TYPES, WordPressMediaClient
+from app.services.wordpress_shop_client import fetch_user_by_nicename, fetch_wordpress_user_avatar
 
 router = APIRouter(prefix="/users", tags=["users"])
 
 MAX_AVATAR_BYTES = 10 * 1024 * 1024
+
+
+@router.get("/by-nicename/{nicename}", response_model=PublicUserLookup)
+def get_user_by_nicename(nicename: str) -> PublicUserLookup:
+    """WordPress user_nicename からユーザー ID を解決（ショップ URL 用）"""
+    user = fetch_user_by_nicename(nicename)
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"User not found: {nicename}",
+        )
+    user_id = int(user["id"])
+    return PublicUserLookup(
+        id=user_id,
+        user_nicename=str(user["user_nicename"]),
+        display_name=user.get("display_name"),
+        avatar_url=fetch_wordpress_user_avatar(user_id),
+    )
 
 
 @router.get("/me/profile", response_model=UserProfileResponse)
@@ -33,7 +53,7 @@ def list_my_listings(
     limit: int = Query(60, ge=1, le=100),
 ) -> FeedProductList:
     """ログインユーザーが出品した商品一覧（マイページ出品タブ用）"""
-    return catalog.list_products_by_shop(db, user_id, skip=skip, limit=limit)
+    return catalog.list_my_listings(db, user_id, skip=skip, limit=limit)
 
 
 @router.patch("/me/profile", response_model=UserProfileResponse)
@@ -108,3 +128,30 @@ async def upload_profile_avatar(
         user_id,
         UpdateUserProfileRequest(avatar_url=media.url),
     )
+
+
+@router.get("/{user_id}/follow", response_model=UserFollowStatus)
+def get_user_follow_status(
+    user_id: int,
+    db: Session = Depends(get_db),
+    viewer_user_id: int | None = Depends(get_wp_user_id_optional),
+) -> UserFollowStatus:
+    return user_follow_service.get_follow_status(db, user_id, viewer_user_id)
+
+
+@router.post("/{user_id}/follow", response_model=UserFollowStatus)
+def follow_user(
+    user_id: int,
+    db: Session = Depends(get_db),
+    follower_user_id: int = Depends(get_wp_user_id_required),
+) -> UserFollowStatus:
+    return user_follow_service.follow_user(db, follower_user_id, user_id)
+
+
+@router.delete("/{user_id}/follow", response_model=UserFollowStatus)
+def unfollow_user(
+    user_id: int,
+    db: Session = Depends(get_db),
+    follower_user_id: int = Depends(get_wp_user_id_required),
+) -> UserFollowStatus:
+    return user_follow_service.unfollow_user(db, follower_user_id, user_id)

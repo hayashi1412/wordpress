@@ -3,10 +3,12 @@
 import type { ShopItem } from "@/types/feed";
 
 import { ShopLogo } from "./ShopLogo";
-import { ShopProfileFollowBar } from "./ShopProfileGrid";
+import { ShopProfileActions } from "./ShopProfileActions";
+
 interface ShopProfileHeaderProps {
   shop: ShopItem;
   shopId: number;
+  shopHandle?: string;
   followerCount?: number;
   onFollowerCountChange?: (count: number) => void;
 }
@@ -14,49 +16,60 @@ interface ShopProfileHeaderProps {
 export function ShopProfileHeader({
   shop,
   shopId,
+  shopHandle,
   followerCount = 0,
   onFollowerCountChange,
 }: ShopProfileHeaderProps) {
-  return (    <section className="profile-card profile-card-top shop-profile-header relative overflow-hidden rounded-t-3xl border border-b-0 border-white/10 p-5">
-      <div
-        className="pointer-events-none absolute -top-10 -right-6 h-28 w-28 rounded-full bg-[#C9A962]/12 blur-3xl"
-        aria-hidden
-      />
+  const handle = shopHandle ?? `@shop${shopId}`;
 
-      <div className="relative flex items-center gap-5">
+  return (
+    <section className="profile-hero">
+      <div className="flex items-start gap-3.5">
         <div className="profile-avatar-ring shrink-0 rounded-full p-[2px]">
-          <ShopLogo
-            imageUrl={shop.image_url}
-            className="h-[72px] w-[72px] overflow-hidden rounded-full"
-            size="md"
-          />
+          <div className="flex h-16 w-16 items-center justify-center overflow-hidden rounded-full bg-zinc-50 ring-1 ring-white/10">
+            <ShopLogo
+              imageUrl={shop.image_url}
+              className="h-full w-full"
+              size="md"
+            />
+          </div>
         </div>
-        <div className="min-w-0 flex-1 space-y-0.5">
-          <p className="truncate font-semibold text-zinc-100">{shop.name}</p>
-          <p className="truncate text-sm text-[#C9A962]/90">@shop{shopId}</p>
+
+        <div className="min-w-0 flex-1 pt-0.5">
+          <p className="truncate text-base font-semibold text-zinc-900">{shop.name}</p>
+          <p className="truncate text-sm text-[#C9A962]/85">{handle}</p>
+          <p className="mt-1.5 text-xs text-zinc-500">ショップページ</p>
         </div>
+
+        <ShopProfileActions
+          shopId={shopId}
+          shopName={shop.name}
+          onFollowerCountChange={onFollowerCountChange}
+        />
       </div>
 
-      <div className="relative mt-4 flex justify-around gap-1 text-center">
-        <div className="min-w-0 flex-1">
-          <p className="text-lg font-semibold tabular-nums text-zinc-50">
+      <div className="profile-stats">
+        <div className="profile-stat">
+          <p className="text-base font-semibold tabular-nums text-zinc-900">
             {shop.product_count}
           </p>
-          <p className="text-[11px] text-zinc-500">投稿</p>
+          <p className="mt-0.5 text-[10px] text-zinc-500">出品</p>
         </div>
-        <div className="min-w-0 flex-1">
-          <p className="text-lg font-semibold tabular-nums text-zinc-50">
+        <div className="profile-stat">
+          <p className="text-base font-semibold tabular-nums text-zinc-900">—</p>
+          <p className="mt-0.5 text-[10px] text-zinc-500">投稿</p>
+        </div>
+        <div className="profile-stat">
+          <p className="text-base font-semibold tabular-nums text-zinc-900">
             {followerCount.toLocaleString()}
           </p>
-          <p className="text-[11px] text-zinc-500">フォロワー</p>
+          <p className="mt-0.5 text-[10px] text-zinc-500">フォロワー</p>
         </div>
       </div>
 
-      <ShopProfileFollowBar
-        shopId={shopId}
-        shopName={shop.name}
-        onFollowerCountChange={onFollowerCountChange}
-      />
+      <p className="mt-3 min-h-[1.25rem] text-sm leading-relaxed text-zinc-500" aria-hidden>
+        &nbsp;
+      </p>
     </section>
   );
 }

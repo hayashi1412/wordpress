@@ -1,51 +1,60 @@
-"use client";
+﻿"use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 
-import { PurchaseSheet } from "@/components/purchase/PurchaseSheet";
-import { PurchaseProvider } from "@/contexts/PurchaseContext";
 import { PageShell } from "@/components/layout/PageShell";
 import { dismissKeyboard, useSearchResultFeedback } from "@/hooks/useSearchResultFeedback";
-import { formatProductListCount } from "@/lib/format";
-import { getCategories, getFeedProducts, getTags } from "@/lib/products";
+import { getFeedProducts } from "@/lib/products";
+import { categoryExplorePath } from "@/lib/categories";
+import { tagExplorePath } from "@/lib/tags";
 import type { CategoryItem, FeedProduct, TagItem } from "@/types/feed";
 
 import { CategoryTile } from "./CategoryTile";
 import { ProductMasonry } from "./ProductMasonry";
 import { TagTile } from "./TagTile";
-const PAGE_SIZE = 100;
+const PAGE_SIZE = 40;
 
-export function ShopClient() {
+interface ShopClientProps {
+  initialCategories: CategoryItem[];
+  initialTags: TagItem[];
+  initialProducts: FeedProduct[];
+  initialTotal: number;
+  ssrCategory?: string;
+  ssrTag?: string;
+}
+
+export function ShopClient({
+  initialCategories,
+  initialTags,
+  initialProducts,
+  initialTotal,
+  ssrCategory = "",
+  ssrTag = "",
+}: ShopClientProps) {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const initialCategory = searchParams.get("category") ?? "";
   const initialTag = (searchParams.get("tag") ?? "").replace(/^#/, "").trim();
+  const ssrKey = `${ssrCategory}|${ssrTag}`;
 
-  const [categories, setCategories] = useState<CategoryItem[]>([]);
-  const [tags, setTags] = useState<TagItem[]>([]);
-  const [products, setProducts] = useState<FeedProduct[]>([]);
-  const [total, setTotal] = useState(0);
+  const [categories] = useState(initialCategories);
+  const [tags] = useState(initialTags);
+  const [products, setProducts] = useState(initialProducts);
+  const [total, setTotal] = useState(initialTotal);
   const [selectedCategory, setSelectedCategory] = useState(initialCategory);
   const [selectedTag, setSelectedTag] = useState(initialTag);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const loadingMoreRef = useRef(false);
-  const skipRef = useRef(0);
+  const skipRef = useRef(initialProducts.length);
+  const ssrConsumedRef = useRef(false);
 
   useEffect(() => {
     setSelectedCategory(initialCategory);
     setSelectedTag(initialTag);
   }, [initialCategory, initialTag]);
-
-  useEffect(() => {
-    Promise.all([getCategories(), getTags()])
-      .then(([cats, tagList]) => {
-        setCategories(cats);
-        setTags(tagList);
-      })
-      .catch(() => setError("ショップ情報を読み込めませんでした"));
-  }, []);
 
   const loadInitial = useCallback(async () => {
     setLoading(true);
@@ -75,8 +84,21 @@ export function ShopClient() {
   }, [selectedCategory, selectedTag]);
 
   useEffect(() => {
+    const filterKey = `${selectedCategory}|${selectedTag}`;
+    if (
+      filterKey === ssrKey &&
+      (initialProducts.length > 0 || initialTotal === 0) &&
+      !ssrConsumedRef.current
+    ) {
+      ssrConsumedRef.current = true;
+      skipRef.current = initialProducts.length;
+      setProducts(initialProducts);
+      setTotal(initialTotal);
+      setLoading(false);
+      return;
+    }
     void loadInitial();
-  }, [loadInitial]);
+  }, [selectedCategory, selectedTag, loadInitial, ssrKey, initialProducts, initialTotal]);
 
   const loadMore = useCallback(async () => {
     if (loadingMoreRef.current || loading) return;
@@ -124,6 +146,13 @@ export function ShopClient() {
 
   const hasMore = products.length < total;
   const filterKey = `${selectedCategory}|${selectedTag}`;
+  const productBackHref = useMemo(() => {
+    const params = new URLSearchParams();
+    if (selectedCategory) params.set("category", selectedCategory);
+    if (selectedTag) params.set("tag", selectedTag);
+    const qs = params.toString();
+    return qs ? `/categories?${qs}` : "/categories";
+  }, [selectedCategory, selectedTag]);
   const { resultRef, headingRef, highlighted } = useSearchResultFeedback(
     filterKey,
     !loading
@@ -131,14 +160,12 @@ export function ShopClient() {
 
   const handleCategorySelect = (name: string) => {
     dismissKeyboard();
-    setSelectedTag("");
-    setSelectedCategory((prev) => (prev === name ? "" : name));
+    router.push(categoryExplorePath(name));
   };
 
   const handleTagSelect = (slug: string) => {
     dismissKeyboard();
-    setSelectedCategory("");
-    setSelectedTag((prev) => (prev === slug ? "" : slug));
+    router.push(tagExplorePath(slug));
   };
 
   const handleClearFilter = () => {
@@ -148,8 +175,7 @@ export function ShopClient() {
   };
 
   return (
-    <PurchaseProvider>
-      <PageShell title="Shopping" subtitle="ショッピング" variant="tab">
+    <PageShell title="Shopping" subtitle="ショッピング" variant="tab">
         <section className="page-section">
           <h2 className="mb-4 text-xs font-semibold tracking-[0.2em] text-[#C9A962] uppercase">
             Category
@@ -198,18 +224,15 @@ export function ShopClient() {
               >
                 Pick up
               </h2>
-              {!loading && total > 0 && (
-                <p className="mt-1 text-xs tabular-nums text-zinc-500">
-                  {formatProductListCount(products.length, total)}
-                  {loadingMore ? " · 読み込み中" : ""}
-                </p>
+              {loadingMore && (
+                <p className="mt-1 text-xs text-zinc-500">読み込み中…</p>
               )}
             </div>
             {filterLabel && (
               <button
                 type="button"
                 onClick={handleClearFilter}
-                className="shrink-0 text-xs leading-relaxed text-zinc-500 underline hover:text-[#E8D5A3]"
+                className="shrink-0 text-xs leading-relaxed text-zinc-500 underline hover:text-[#A88632]"
               >
                 絞り込み解除
               </button>
@@ -218,7 +241,7 @@ export function ShopClient() {
           {filterLabel && (
             <p className="mb-5 text-sm leading-relaxed text-zinc-400">
               表示中:{" "}
-              <span className="font-medium text-[#E8D5A3]">{filterLabel}</span>
+              <span className="font-medium text-[#A88632]">{filterLabel}</span>
             </p>
           )}
 
@@ -248,6 +271,7 @@ export function ShopClient() {
               <ProductMasonry
                 key={`${selectedCategory}-${selectedTag}`}
                 products={products}
+                backHref={productBackHref}
                 total={total}
                 hasMore={hasMore}
                 onLoadMore={hasMore ? loadMore : undefined}
@@ -257,7 +281,5 @@ export function ShopClient() {
           </div>
         </section>
       </PageShell>
-      <PurchaseSheet />
-    </PurchaseProvider>
   );
 }

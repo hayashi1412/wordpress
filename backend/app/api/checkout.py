@@ -39,7 +39,7 @@ def create_checkout(body: CheckoutCreateRequest) -> CheckoutCreateResponse:
     wc = _get_wc_client()
 
     try:
-        _product, unit_price, product_name = wc.get_product_price_yen(body.product_id)
+        _product, unit_price, shipping_fee, product_name = wc.get_product_for_checkout(body.product_id)
     except HTTPException:
         raise
     except Exception as exc:
@@ -60,6 +60,7 @@ def create_checkout(body: CheckoutCreateRequest) -> CheckoutCreateResponse:
         product_id=body.product_id,
         product_name=product_name,
         unit_amount_yen=unit_price,
+        shipping_fee_yen=shipping_fee,
         quantity=body.quantity,
         success_url=success_url,
         cancel_url=cancel_url,

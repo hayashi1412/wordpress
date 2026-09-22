@@ -1,4 +1,4 @@
-import { VideoFeed } from "@/components/feed/VideoFeed";
+import { HomeFeedClient } from "@/components/feed/HomeFeedClient";
 
 import { TopHeader } from "@/components/layout/TopHeader";
 
@@ -6,9 +6,7 @@ import { getFeedProducts } from "@/lib/products";
 
 
 
-export const dynamic = "force-dynamic";
-
-
+export const revalidate = 300;
 
 const INITIAL_FEED_LIMIT = 30;
 
@@ -42,17 +40,15 @@ export default async function HomePage() {
 
   return (
 
-    <main className="feed-home relative flex h-full min-h-0 flex-col overflow-hidden">
-
-      <TopHeader />
+    <main className="feed-home relative h-full min-h-0 overflow-hidden bg-black">
 
       {error ? (
 
-        <div className="flex flex-1 items-center justify-center px-6 pb-24 text-center">
+        <div className="absolute inset-0 z-10 flex items-center justify-center px-6 pb-24 text-center">
 
           <div className="glass-panel rounded-2xl p-6">
 
-            <p className="text-sm leading-relaxed text-zinc-300">{error}</p>
+            <p className="text-sm leading-relaxed text-zinc-500">{error}</p>
 
           </div>
 
@@ -60,9 +56,11 @@ export default async function HomePage() {
 
       ) : (
 
-        <VideoFeed initialProducts={products} total={total} />
+        <HomeFeedClient initialProducts={products} total={total} />
 
       )}
+
+      <TopHeader />
 
     </main>
 

@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 type ShopLogoSize = "sm" | "md";
 
@@ -7,7 +7,7 @@ function ShopNoImagePlaceholder({ size = "md" }: { size?: ShopLogoSize }) {
 
   return (
     <div
-      className={`flex h-full w-full flex-col items-center justify-center border border-dashed border-zinc-600/80 bg-zinc-900/90 text-zinc-500 ${
+      className={`flex h-full w-full flex-col items-center justify-center border border-dashed border-zinc-600/80 bg-zinc-50/90 text-zinc-500 ${
         isSmall ? "px-0.5" : "px-2"
       }`}
       aria-label="店舗ロゴなし"

@@ -15,17 +15,20 @@ type Variant = "rail" | "inline" | "overlay";
 interface UseProductInteractionOptions {
   productId: number;
   productName?: string;
+  enabled?: boolean;
 }
 
 export function useProductInteraction({
   productId,
   productName,
   skipStatsFetch = false,
+  enabled = true,
 }: UseProductInteractionOptions & { skipStatsFetch?: boolean }) {
   const [stats, setStats] = useState<ProductInteractionStats>({
     product_id: productId,
     like_count: 0,
     share_count: 0,
+    view_count: 0,
     liked_by_me: false,
   });
   const [busy, setBusy] = useState(false);
@@ -41,9 +44,9 @@ export function useProductInteraction({
   }, [productId]);
 
   useEffect(() => {
-    if (skipStatsFetch) return;
+    if (skipStatsFetch || !enabled) return;
     void load();
-  }, [load, skipStatsFetch]);
+  }, [load, skipStatsFetch, enabled]);
 
   const showToast = (text: string) => {
     setToast(text);
@@ -74,7 +77,7 @@ export function useProductInteraction({
 
   const handleShare = async (e?: React.MouseEvent) => {
     e?.stopPropagation();
-    const url = `${window.location.origin}/?product=${productId}`;
+    const url = `${window.location.origin}/product/${productId}`;
     try {
       if (navigator.share) {
         await navigator.share({ title: productName ?? "商品", url });
@@ -94,11 +97,45 @@ export function useProductInteraction({
   return { stats, busy, toast, handleLike, handleShare, reload: load };
 }
 
-function IconHeart({ filled }: { filled: boolean }) {
+function IconHeart({
+  filled,
+  size = 22,
+  clear = false,
+}: {
+  filled: boolean;
+  size?: number;
+  clear?: boolean;
+}) {
+  if (clear) {
+    if (filled) {
+      return (
+        <svg
+          width={size}
+          height={size}
+          viewBox="0 0 24 24"
+          fill="currentColor"
+          className="text-rose-500"
+          aria-hidden
+        >
+          <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />
+        </svg>
+      );
+    }
+    return (
+      <span
+        className="leading-none text-zinc-500"
+        style={{ fontSize: `${Math.round(size * 1.05)}px` }}
+        aria-hidden
+      >
+        ♡
+      </span>
+    );
+  }
+
   return (
     <svg
-      width="22"
-      height="22"
+      width={size}
+      height={size}
       viewBox="0 0 24 24"
       fill={filled ? "currentColor" : "none"}
       stroke="currentColor"
@@ -110,14 +147,17 @@ function IconHeart({ filled }: { filled: boolean }) {
   );
 }
 
-function IconShare() {
+function IconShare({ size = 20 }: { size?: number }) {
   return (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75">
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75">
       <path d="M4 12v7a1 1 0 001 1h14a1 1 0 001-1v-7" />
       <path d="M12 16V4M12 4l4 4M12 4L8 8" />
     </svg>
   );
 }
+
+const RAIL_BUTTON_CLASS =
+  "pointer-events-auto flex h-11 w-11 flex-col items-center justify-center rounded-full border border-zinc-200 bg-white/10 text-zinc-900 shadow-lg shadow-black/30 backdrop-blur-md transition hover:scale-105 hover:bg-white/20 active:scale-95";
 
 interface ProductInteractionControlsProps {
   productId: number;
@@ -128,6 +168,8 @@ interface ProductInteractionControlsProps {
   showShareCount?: boolean;
   /** いいね数非表示のオーバーレイ等では API を叩かない */
   skipStatsFetch?: boolean;
+  /** false のときは表示用の統計取得を行わない（画面外スライド向け） */
+  enabled?: boolean;
 }
 
 export function ProductInteractionControls({
@@ -138,39 +180,41 @@ export function ProductInteractionControls({
   showLikeCount = false,
   showShareCount = true,
   skipStatsFetch = false,
+  enabled = true,
 }: ProductInteractionControlsProps) {
   const { stats, toast, handleLike, handleShare } = useProductInteraction({
     productId,
     productName,
     skipStatsFetch,
+    enabled,
   });
 
   if (variant === "rail") {
     return (
-      <div className="flex flex-col items-center gap-5">
+      <div className="flex flex-col items-center gap-3.5">
         <button
           type="button"
           onClick={(e) => void handleLike(e)}
-          className="pointer-events-auto flex h-14 w-14 flex-col items-center justify-center rounded-full border border-white/25 bg-white/10 text-zinc-100 shadow-xl shadow-black/40 backdrop-blur-md transition hover:scale-110 hover:bg-white/20 active:scale-95"
+          className={RAIL_BUTTON_CLASS}
           aria-label="いいね"
         >
-          <IconHeart filled={stats.liked_by_me} />
+          <IconHeart filled={stats.liked_by_me} size={18} />
         </button>
         <button
           type="button"
           onClick={(e) => void handleShare(e)}
-          className="pointer-events-auto flex h-14 w-14 flex-col items-center justify-center rounded-full border border-white/25 bg-white/10 text-zinc-100 shadow-xl shadow-black/40 backdrop-blur-md transition hover:scale-110 hover:bg-white/20 active:scale-95"
+          className={RAIL_BUTTON_CLASS}
           aria-label="シェア"
         >
-          <IconShare />
+          <IconShare size={17} />
           {showShareCount && (
-            <span className="mt-0.5 text-[9px] font-semibold tabular-nums text-zinc-300">
+            <span className="mt-0.5 text-[8px] font-semibold tabular-nums text-zinc-500">
               {formatCount(stats.share_count)}
             </span>
           )}
         </button>
         {toast && (
-          <p className="pointer-events-none rounded-full border border-white/20 bg-black/60 px-3 py-1 text-[10px] text-zinc-100 backdrop-blur-md">
+          <p className="pointer-events-none rounded-full border border-zinc-200 bg-black/60 px-3 py-1 text-[10px] text-zinc-900 backdrop-blur-md">
             {toast}
           </p>
         )}
@@ -183,10 +227,12 @@ export function ProductInteractionControls({
       <button
         type="button"
         onClick={(e) => void handleLike(e)}
-        className="absolute right-2 bottom-2 flex h-8 w-8 items-center justify-center rounded-full border border-white/20 bg-black/55 text-zinc-100 backdrop-blur-sm"
+        className={`liquid-glass-chip flex h-8 w-8 items-center justify-center rounded-full shadow-sm transition active:scale-95 ${
+          stats.liked_by_me ? "text-rose-500" : "text-zinc-500 hover:text-rose-400"
+        }`}
         aria-label="いいね"
       >
-        <IconHeart filled={stats.liked_by_me} />
+        <IconHeart filled={stats.liked_by_me} size={17} clear />
       </button>
     );
   }
@@ -196,7 +242,7 @@ export function ProductInteractionControls({
       <button
         type="button"
         onClick={(e) => void handleLike(e)}
-        className="flex items-center gap-1.5 text-sm text-zinc-300 transition hover:text-rose-300"
+        className="flex items-center gap-1.5 text-sm text-zinc-500 transition hover:text-rose-300"
         aria-label="いいね"
       >
         <IconHeart filled={stats.liked_by_me} />
@@ -208,7 +254,7 @@ export function ProductInteractionControls({
       <button
         type="button"
         onClick={(e) => void handleShare(e)}
-        className="flex items-center gap-1.5 text-sm text-zinc-300 transition hover:text-zinc-100"
+        className="flex items-center gap-1.5 text-sm text-zinc-500 transition hover:text-zinc-900"
         aria-label="シェア"
       >
         <IconShare />

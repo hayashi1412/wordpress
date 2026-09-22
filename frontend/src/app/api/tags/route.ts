@@ -1,5 +1,9 @@
 import { NextResponse } from "next/server";
-import { backendUrl, CACHE_HEADERS, PRODUCTS_CACHE_SECONDS } from "@/lib/api-backend";
+import {
+  backendUrl,
+  CACHE_HEADERS,
+  PRODUCTS_CACHE_SECONDS,
+} from "@/lib/api-backend";
 
 export async function GET() {
   try {

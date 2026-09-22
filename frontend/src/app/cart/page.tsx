@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { PageShell } from "@/components/layout/PageShell";
 import { CART_UPDATED_EVENT, getCart, removeCartItem, updateCartItem } from "@/lib/cart";
+import { formatShippingFeeLabel } from "@/lib/shipping-fee";
 import { redirectToStripeCheckout } from "@/lib/checkout";
 import type { Cart } from "@/types/cart";
 
@@ -96,7 +97,7 @@ export default function CartPage() {
           type="button"
           disabled={checkoutLoading}
           onClick={goToCheckout}
-          className="flex w-full items-center justify-center rounded-full border border-[#C9A962]/50 bg-[#C9A962]/30 py-3.5 text-sm font-bold text-[#E8D5A3] transition hover:bg-[#C9A962]/40 active:scale-[0.98] disabled:opacity-50"
+          className="flex w-full items-center justify-center rounded-full border border-[#C9A962]/50 bg-[#C9A962]/30 py-3.5 text-sm font-bold text-[#A88632] transition hover:bg-[#C9A962]/40 active:scale-[0.98] disabled:opacity-50"
         >
           {checkoutLoading ? "Stripeへ移動中…" : "レジに進む（Stripe）"}
         </button>
@@ -106,7 +107,7 @@ export default function CartPage() {
   return (
     <PageShell
       title="Bag"
-      subtitle="ショッピングバッグ"
+      subtitle="カート"
       variant="tab"
       stickyFooter={stickyFooter}
     >
@@ -138,22 +139,25 @@ export default function CartPage() {
                 <img
                   src={item.product.thumbnail_url}
                   alt=""
-                  className="h-20 w-20 shrink-0 rounded-xl bg-zinc-950 object-contain p-1 ring-1 ring-white/10"
+                  className="h-20 w-20 shrink-0 rounded-xl bg-zinc-50 object-contain p-1 ring-1 ring-zinc-200"
                 />
               )}
               <div className="flex min-w-0 flex-1 flex-col">
-                <p className="line-clamp-2 text-sm font-semibold leading-relaxed text-zinc-100">
+                <p className="line-clamp-2 text-sm font-semibold leading-relaxed text-zinc-900">
                   {item.product.title}
                 </p>
                 <p className="mt-1 text-sm text-[#C9A962]">
                   ¥{item.product.price.toLocaleString()}
+                </p>
+                <p className="mt-0.5 text-xs text-zinc-500">
+                  {formatShippingFeeLabel(item.product.shipping_fee)}
                 </p>
                 <div className="mt-2 flex items-center gap-2">
                   <button
                     type="button"
                     disabled={busyId === item.id || item.quantity <= 1}
                     onClick={() => changeQty(item.id, item.quantity - 1)}
-                    className="flex h-8 w-8 items-center justify-center rounded-full border border-white/20 text-zinc-300 disabled:opacity-40"
+                    className="flex h-8 w-8 items-center justify-center rounded-full border border-zinc-200 text-zinc-500 disabled:opacity-40"
                     aria-label="減らす"
                   >
                     −
@@ -163,7 +167,7 @@ export default function CartPage() {
                     type="button"
                     disabled={busyId === item.id}
                     onClick={() => changeQty(item.id, item.quantity + 1)}
-                    className="flex h-8 w-8 items-center justify-center rounded-full border border-white/20 text-zinc-300 disabled:opacity-40"
+                    className="flex h-8 w-8 items-center justify-center rounded-full border border-zinc-200 text-zinc-500 disabled:opacity-40"
                     aria-label="増やす"
                   >
                     +

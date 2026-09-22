@@ -1,26 +1,43 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { PurchaseSheet } from "@/components/purchase/PurchaseSheet";
 import { PurchaseProvider } from "@/contexts/PurchaseContext";
 import { getFeedProducts } from "@/lib/products";
+import type { FeedMode } from "@/types/feed";
 import { ProductSlide } from "./ProductSlide";
 import type { FeedProduct } from "@/types/feed";
 
+const PurchaseSheet = dynamic(
+  () =>
+    import("@/components/purchase/PurchaseSheet").then((mod) => ({
+      default: mod.PurchaseSheet,
+    })),
+  { ssr: false }
+);
+
 const PAGE_SIZE = 30;
+const RENDER_WINDOW = 2;
 
 interface VideoFeedProps {
   initialProducts: FeedProduct[];
   total: number;
+  feedMode?: FeedMode;
 }
 
-export function VideoFeed({ initialProducts, total: initialTotal }: VideoFeedProps) {
+export function VideoFeed({
+  initialProducts,
+  total: initialTotal,
+  feedMode = "recommended",
+}: VideoFeedProps) {
   const [products, setProducts] = useState(initialProducts);
   const [total, setTotal] = useState(initialTotal);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [activeIndex, setActiveIndex] = useState(0);
   const scrollRef = useRef<HTMLDivElement>(null);
   const sentinelRef = useRef<HTMLDivElement>(null);
+  const slideRefs = useRef<Map<number, HTMLElement>>(new Map());
   const loadingRef = useRef(false);
 
   const hasMore = products.length < total;
@@ -34,7 +51,8 @@ export function VideoFeed({ initialProducts, total: initialTotal }: VideoFeedPro
       const data = await getFeedProducts({
         skip: products.length,
         limit: PAGE_SIZE,
-        shuffle: true,
+        shuffle: feedMode === "recommended",
+        following: feedMode === "following",
       });
       setTotal(data.total);
       setProducts((prev) => {
@@ -49,11 +67,12 @@ export function VideoFeed({ initialProducts, total: initialTotal }: VideoFeedPro
       loadingRef.current = false;
       setLoading(false);
     }
-  }, [products.length, total]);
+  }, [products.length, total, feedMode]);
 
   useEffect(() => {
     setProducts(initialProducts);
     setTotal(initialTotal);
+    setActiveIndex(0);
   }, [initialProducts, initialTotal]);
 
   useEffect(() => {
@@ -74,6 +93,34 @@ export function VideoFeed({ initialProducts, total: initialTotal }: VideoFeedPro
     return () => observer.disconnect();
   }, [hasMore, loadMore, products.length]);
 
+  useEffect(() => {
+    const root = scrollRef.current;
+    if (!root || products.length === 0) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        let bestIndex = activeIndex;
+        let bestRatio = 0;
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          const idx = Number((entry.target as HTMLElement).dataset.slideIndex);
+          if (!Number.isFinite(idx)) continue;
+          if (entry.intersectionRatio > bestRatio) {
+            bestRatio = entry.intersectionRatio;
+            bestIndex = idx;
+          }
+        }
+        if (bestRatio >= 0.5) {
+          setActiveIndex((prev) => (prev === bestIndex ? prev : bestIndex));
+        }
+      },
+      { root, threshold: [0.5, 0.75, 1] }
+    );
+
+    slideRefs.current.forEach((el) => observer.observe(el));
+    return () => observer.disconnect();
+  }, [products.length, activeIndex]);
+
   if (products.length === 0) {
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-3 px-6 text-center">
@@ -91,14 +138,32 @@ export function VideoFeed({ initialProducts, total: initialTotal }: VideoFeedPro
 
   return (
     <PurchaseProvider>
-      <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex h-full min-h-0 flex-col">
         <div
           ref={scrollRef}
           className="feed-scroll min-h-0 flex-1 snap-y snap-mandatory overflow-y-scroll overscroll-y-contain"
         >
-          {products.map((product) => (
-            <ProductSlide key={product.id} product={product} />
-          ))}
+          {products.map((product, index) => {
+            const mounted = Math.abs(index - activeIndex) <= RENDER_WINDOW;
+            return (
+              <div
+                key={product.id}
+                ref={(el) => {
+                  if (el) slideRefs.current.set(index, el);
+                  else slideRefs.current.delete(index);
+                }}
+                data-slide-index={index}
+                className="feed-slide relative h-full w-full shrink-0 snap-start snap-always"
+              >
+                <ProductSlide
+                  product={product}
+                  slideIndex={index}
+                  activeIndex={activeIndex}
+                  mounted={mounted}
+                />
+              </div>
+            );
+          })}
           <div
             ref={sentinelRef}
             className="feed-load-sentinel flex h-16 shrink-0 items-center justify-center"

@@ -1,5 +1,7 @@
-import { EveChatClient } from "@/components/account/EveChatClient";
+import { redirect } from "next/navigation";
 
-export default function EveChatPage() {
-  return <EveChatClient />;
+import { EVE_MESSAGE_PATH } from "@/lib/eve";
+
+export default function EveAccountRedirectPage() {
+  redirect(EVE_MESSAGE_PATH);
 }

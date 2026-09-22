@@ -6,6 +6,7 @@ export interface ProductInteractionStats {
   product_id: number;
   like_count: number;
   share_count: number;
+  view_count: number;
   liked_by_me: boolean;
 }
 
@@ -75,8 +76,22 @@ export async function toggleProductLike(productId: number): Promise<ProductInter
     product_id: data.product_id,
     like_count: data.like_count,
     share_count: 0,
+    view_count: 0,
     liked_by_me: data.liked,
   };
+}
+
+export async function recordProductView(productId: number): Promise<number> {
+  const res = await fetch(
+    apiUrl(`/api/interactions/products/${encodeURIComponent(String(productId))}/view`),
+    {
+      method: "POST",
+      headers: { Accept: "application/json", ...authHeaders() },
+    }
+  );
+  if (!res.ok) await parseError(res, "閲覧数の記録に失敗しました");
+  const data = (await res.json()) as { view_count: number };
+  return data.view_count;
 }
 
 export async function recordProductShare(productId: number): Promise<number> {

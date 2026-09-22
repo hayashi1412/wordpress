@@ -24,6 +24,7 @@ import {
 import { fetchUnreadNotificationCount } from "@/lib/notifications";
 import { fetchLikedProducts, INTERACTION_UPDATED_EVENT } from "@/lib/product-interactions";
 import { fetchMyProfile, fetchMyListings, LISTINGS_UPDATED_EVENT, uploadProfileAvatar, type UserProfile } from "@/lib/profile";
+import { fetchMyPosts, POSTS_UPDATED_EVENT, type CreatorPost } from "@/lib/posts";
 import { getProduct } from "@/lib/products";
 import type { FeedProduct } from "@/types/feed";
 import type { User } from "@/types/auth";
@@ -55,12 +56,17 @@ export function AccountClient() {
   const [listingProducts, setListingProducts] = useState<FeedProduct[]>([]);
   const [listingsLoading, setListingsLoading] = useState(false);
   const [listingsError, setListingsError] = useState<string | null>(null);
+  const [contentPosts, setContentPosts] = useState<CreatorPost[]>([]);
+  const [contentLoading, setContentLoading] = useState(false);
+  const [contentError, setContentError] = useState<string | null>(null);
   const [savedItems, setSavedItems] = useState<
     { id: number; imageUrl: string | null; title: string; href?: string }[]
   >([]);
   const [likedProducts, setLikedProducts] = useState<FeedProduct[]>([]);
   const [inboxUnread, setInboxUnread] = useState(0);
   const loadedTabsRef = useRef<Set<ProfileFeedTab>>(new Set());
+  const lastDataRefreshRef = useRef(0);
+  const DATA_REFRESH_DEBOUNCE_MS = 30_000;
 
   const loadSaved = useCallback(() => {
     getCart().then((cart) => {
@@ -105,6 +111,23 @@ export function AccountClient() {
     }
   }, []);
 
+  const loadContentPosts = useCallback(async () => {
+    setContentLoading(true);
+    setContentError(null);
+    try {
+      const data = await fetchMyPosts();
+      setContentPosts(data.items);
+      loadedTabsRef.current.add("content");
+    } catch (err) {
+      setContentPosts([]);
+      setContentError(
+        err instanceof Error ? err.message : "投稿一覧の取得に失敗しました"
+      );
+    } finally {
+      setContentLoading(false);
+    }
+  }, []);
+
   const loadLiked = useCallback(async () => {
     const data = await fetchLikedProducts();
     setLikedProducts(data.items);
@@ -115,6 +138,10 @@ export function AccountClient() {
     async (tab: ProfileFeedTab) => {
       if (tab === "posts") {
         await loadListings();
+        return;
+      }
+      if (tab === "content") {
+        await loadContentPosts();
         return;
       }
       if (loadedTabsRef.current.has(tab)) return;
@@ -128,7 +155,7 @@ export function AccountClient() {
         /* いいね・カートの失敗は握りつぶす */
       }
     },
-    [loadListings, loadLiked, loadSaved]
+    [loadListings, loadContentPosts, loadLiked, loadSaved]
   );
 
   useEffect(() => {
@@ -161,6 +188,12 @@ export function AccountClient() {
       void loadProfileSummary();
     };
 
+    const refreshContentPosts = () => {
+      loadedTabsRef.current.delete("content");
+      if (feedTab === "content") void loadContentPosts();
+      void loadProfileSummary();
+    };
+
     const onCartUpdated = () => {
       loadSaved();
       loadedTabsRef.current.delete("saved");
@@ -171,38 +204,52 @@ export function AccountClient() {
       void loadProfileSummary();
     };
     const onListingsUpdated = (e: Event) => {
-      const productId = (e as CustomEvent<{ productId?: number }>).detail?.productId;
+      const detail = (e as CustomEvent<{ productId?: number; deleted?: boolean }>).detail;
+      const productId = detail?.productId;
       if (productId && Number.isFinite(productId)) {
-        void getProduct(productId)
-          .then((product) => {
-            setListingProducts((prev) =>
-              prev.some((item) => item.id === product.id) ? prev : [product, ...prev]
-            );
-          })
-          .catch(() => {
-            /* 単品取得失敗時は一覧リロードに任せる */
-          });
+        if (detail?.deleted) {
+          setListingProducts((prev) => prev.filter((item) => item.id !== productId));
+        } else {
+          void getProduct(productId)
+            .then((product) => {
+              setListingProducts((prev) =>
+                prev.some((item) => item.id === product.id) ? prev : [product, ...prev]
+              );
+            })
+            .catch(() => {
+              /* 単品取得失敗時は一覧リロードに任せる */
+            });
+        }
       }
       refreshListings();
     };
-    const onPageShow = () => refreshListings();
+    const onPostsUpdated = () => refreshContentPosts();
+    const maybeRefreshData = () => {
+      if (Date.now() - lastDataRefreshRef.current < DATA_REFRESH_DEBOUNCE_MS) return;
+      lastDataRefreshRef.current = Date.now();
+      refreshListings();
+      refreshContentPosts();
+    };
+    const onPageShow = () => maybeRefreshData();
     const onVisibilityChange = () => {
-      if (document.visibilityState === "visible") refreshListings();
+      if (document.visibilityState === "visible") maybeRefreshData();
     };
 
     window.addEventListener(CART_UPDATED_EVENT, onCartUpdated);
     window.addEventListener(INTERACTION_UPDATED_EVENT, onInteractionUpdated);
     window.addEventListener(LISTINGS_UPDATED_EVENT, onListingsUpdated);
+    window.addEventListener(POSTS_UPDATED_EVENT, onPostsUpdated);
     window.addEventListener("pageshow", onPageShow);
     document.addEventListener("visibilitychange", onVisibilityChange);
     return () => {
       window.removeEventListener(CART_UPDATED_EVENT, onCartUpdated);
       window.removeEventListener(INTERACTION_UPDATED_EVENT, onInteractionUpdated);
       window.removeEventListener(LISTINGS_UPDATED_EVENT, onListingsUpdated);
+      window.removeEventListener(POSTS_UPDATED_EVENT, onPostsUpdated);
       window.removeEventListener("pageshow", onPageShow);
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
-  }, [user, feedTab, loadProfileSummary, loadTabData, loadSaved, loadLiked, loadListings]);
+  }, [user, feedTab, loadProfileSummary, loadTabData, loadSaved, loadLiked, loadListings, loadContentPosts]);
 
   const handleTabChange = (tab: ProfileFeedTab) => {
     setFeedTab(tab);
@@ -284,10 +331,9 @@ export function AccountClient() {
   return (
     <PurchaseProvider>
       <PageShell title="Account" subtitle="マイページ" variant="tab" hideHeader>
-        <div className="profile-page pb-2 pt-2">
-          <div className="-mx-[var(--space-page-x)]">
-            <div className="px-[var(--space-page-x)]">
-              <ProfileHeader
+        <div className="profile-page -mx-[var(--space-page-x)]">
+          <div className="px-[var(--space-page-x)]">
+            <ProfileHeader
                 displayName={displayName}
                 username={usernameFromUser(user)}
                 avatarLabel={avatarLabelFromName(displayName)}
@@ -298,27 +344,30 @@ export function AccountClient() {
                 onUploadAvatar={handleUploadAvatar}
                 stats={[
                   { label: "出品", value: stats?.listing_count ?? "—" },
+                  { label: "投稿", value: stats?.post_count ?? "—" },
                   { label: "フォロワー", value: stats?.follower_count ?? "—" },
-                  { label: "フォロー中", value: stats?.following_count ?? "—" },
                 ]}
               />
-            </div>
-
-            <ProfileFeed
-              tab={feedTab}
-              onTabChange={handleTabChange}
-              savedItems={savedItems}
-              likedProducts={likedProducts}
-              listingProducts={listingProducts}
-              listingsLoading={listingsLoading}
-              listingsError={listingsError}
-            />
           </div>
 
-          {message && (
-            <p className="mt-4 text-center text-sm text-zinc-400">{message}</p>
-          )}
+          <ProfileFeed
+            tab={feedTab}
+            onTabChange={handleTabChange}
+            savedItems={savedItems}
+            likedProducts={likedProducts}
+            listingProducts={listingProducts}
+            contentPosts={contentPosts}
+            listingsLoading={listingsLoading}
+            listingsError={listingsError}
+            contentLoading={contentLoading}
+            contentError={contentError}
+            onContentRefresh={() => void loadContentPosts()}
+          />
         </div>
+
+        {message && (
+          <p className="mt-4 text-center text-sm text-zinc-400">{message}</p>
+        )}
       </PageShell>
       <PurchaseSheet />
     </PurchaseProvider>

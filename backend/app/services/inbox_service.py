@@ -11,7 +11,10 @@ from app.models.shop_dm import ShopConversation, ShopMessage
 from app.models.user_message import UserConversation, UserMessage
 from app.schemas.user_message import InboxResponse, InboxThreadItem
 from app.services import notification_service
-from app.services.wordpress_shop_client import resolve_shop_store_name
+from app.services.wordpress_shop_client import (
+    resolve_user_handle,
+    resolve_user_nicename,
+)
 
 MessageModel = TypeVar("MessageModel", UserMessage, ShopMessage)
 
@@ -34,11 +37,6 @@ def _latest_messages_map(
         if row.conversation_id not in latest:
             latest[row.conversation_id] = row
     return latest
-
-
-def _shop_label(shop_id: int) -> str:
-    name = resolve_shop_store_name(shop_id)
-    return name if name else f"ショップ #{shop_id}"
 
 
 def list_inbox(db: Session, viewer_user_id: int) -> InboxResponse:
@@ -69,7 +67,8 @@ def list_inbox(db: Session, viewer_user_id: int) -> InboxResponse:
                 kind="user",
                 thread_id=conv.id,
                 peer_id=peer_id,
-                peer_label=f"ユーザー #{peer_id}",
+                peer_label=resolve_user_handle(peer_id),
+                peer_nicename=resolve_user_nicename(peer_id),
                 last_message=last.body if last else None,
                 last_message_at=last.created_at if last else conv.updated_at,
             )
@@ -93,7 +92,8 @@ def list_inbox(db: Session, viewer_user_id: int) -> InboxResponse:
                 kind="shop",
                 thread_id=conv.id,
                 peer_id=conv.shop_id,
-                peer_label=_shop_label(conv.shop_id),
+                peer_label=resolve_user_handle(conv.shop_id),
+                peer_nicename=resolve_user_nicename(conv.shop_id),
                 shop_id=conv.shop_id,
                 last_message=last.body if last else None,
                 last_message_at=last.created_at if last else conv.updated_at,
@@ -118,8 +118,10 @@ def list_inbox(db: Session, viewer_user_id: int) -> InboxResponse:
                 kind="shop_seller",
                 thread_id=conv.id,
                 peer_id=conv.buyer_user_id,
-                peer_label=f"購入者 #{conv.buyer_user_id}",
+                peer_label=resolve_user_handle(conv.buyer_user_id),
+                peer_nicename=resolve_user_nicename(conv.buyer_user_id),
                 shop_id=conv.shop_id,
+                shop_nicename=resolve_user_nicename(conv.shop_id),
                 last_message=last.body if last else None,
                 last_message_at=last.created_at if last else conv.updated_at,
             )

@@ -5,9 +5,30 @@ class ProductUploadResponse(BaseModel):
     ok: bool = True
     product_id: int
     title: str
+    status: str = "publish"
     media_id: int | None = None
     media_url: str | None = None
     message: str = "商品を WordPress / WooCommerce に登録しました"
+
+
+class ProductDeleteResponse(BaseModel):
+    ok: bool = True
+    product_id: int
+    message: str = "商品を削除しました"
+
+
+class MyListingDraft(BaseModel):
+    """出品フォーム再編集用（下書き・公開済み）"""
+
+    product_id: int
+    title: str
+    price: int
+    shipping_fee: int = 0
+    description: str
+    category_id: int | None = None
+    tags: list[str] = Field(default_factory=list)
+    status: str
+    image_urls: list[str] = Field(default_factory=list)
 
 
 class WCCategoryItem(BaseModel):

@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { filterTagSuggestions, formatTagLabel, getProductTags } from "@/lib/product-tags";
@@ -10,7 +10,7 @@ interface TagInputProps {
 }
 
 const inputClass =
-  "glass-panel w-full rounded-xl px-4 py-3.5 text-sm text-zinc-100 placeholder:text-zinc-600 outline-none focus:border-[#C9A962]/50";
+  "glass-panel w-full rounded-xl px-4 py-3.5 text-sm text-zinc-900 placeholder:text-zinc-500 outline-none focus:border-[#C9A962]/50";
 
 export function TagInput({ value, onChange }: TagInputProps) {
   const [allTags, setAllTags] = useState<WCTagItem[]>([]);
@@ -121,7 +121,7 @@ export function TagInput({ value, onChange }: TagInputProps) {
           {value.map((tag) => (
             <span
               key={tag}
-              className="inline-flex items-center gap-1 rounded-full border border-[#C9A962]/30 bg-[#C9A962]/10 px-3 py-1 text-xs text-[#E8D5A3]"
+              className="inline-flex items-center gap-1 rounded-full border border-[#C9A962]/30 bg-[#C9A962]/10 px-3 py-1 text-xs text-[#A88632]"
             >
               {formatTagLabel(tag)}
               <button
@@ -157,7 +157,7 @@ export function TagInput({ value, onChange }: TagInputProps) {
       {open && query.trim() && suggestions.length > 0 && (
         <ul
           role="listbox"
-          className="absolute z-20 mt-1 max-h-48 w-full overflow-y-auto rounded-xl border border-white/10 bg-zinc-900/95 py-1 shadow-xl backdrop-blur-md"
+          className="absolute z-20 mt-1 max-h-48 w-full overflow-y-auto rounded-xl border border-zinc-200 bg-zinc-50/95 py-1 shadow-xl backdrop-blur-md"
         >
           {suggestions.map((tag, i) => (
             <li key={tag.id} role="option" aria-selected={i === highlight}>
@@ -168,8 +168,8 @@ export function TagInput({ value, onChange }: TagInputProps) {
                 onMouseEnter={() => setHighlight(i)}
                 className={`flex w-full items-center justify-between px-4 py-2.5 text-left text-sm transition ${
                   i === highlight
-                    ? "bg-[#C9A962]/20 text-[#E8D5A3]"
-                    : "text-zinc-200 hover:bg-white/5"
+                    ? "bg-[#C9A962]/20 text-[#A88632]"
+                    : "text-zinc-700 hover:bg-zinc-50"
                 }`}
               >
                 <span>{formatTagLabel(tag.name)}</span>
@@ -181,7 +181,7 @@ export function TagInput({ value, onChange }: TagInputProps) {
       )}
 
       {open && query.trim() && suggestions.length === 0 && (
-        <p className="absolute z-20 mt-1 w-full rounded-xl border border-white/10 bg-zinc-900/95 px-4 py-2.5 text-xs text-zinc-500 shadow-xl backdrop-blur-md">
+        <p className="absolute z-20 mt-1 w-full rounded-xl border border-zinc-200 bg-zinc-50/95 px-4 py-2.5 text-xs text-zinc-500 shadow-xl backdrop-blur-md">
           一致するタグがありません。Enter で「{query.trim()}」を追加できます
         </p>
       )}

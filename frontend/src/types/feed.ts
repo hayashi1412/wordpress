@@ -6,6 +6,8 @@ export interface FeedProduct {
 
   price: number;
 
+  shipping_fee?: number;
+
   shop_id: number;
 
   shop_name: string | null;
@@ -22,11 +24,15 @@ export interface FeedProduct {
 
   category: string | null;
 
+  tags: string[];
+
   in_stock: boolean;
 
   colors: string[];
 
   sizes: string[];
+
+  status?: string | null;
 
 }
 
@@ -89,5 +95,7 @@ export interface PurchaseSelection {
   size: string;
 
 }
+
+export type FeedMode = "recommended" | "following";
 
 

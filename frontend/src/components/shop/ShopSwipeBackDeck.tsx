@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { animate, motion, useMotionValue, useTransform } from "framer-motion";
 import { useRouter } from "next/navigation";
@@ -28,12 +28,12 @@ function HomeReturnPreview({
   return (
     <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-zinc-900 via-zinc-950 to-black px-6">
       <span
-        className="mb-3 text-4xl text-[#E8D5A3] transition-transform duration-200"
+        className="mb-3 text-4xl text-[#A88632] transition-transform duration-200"
         style={{ transform: `translateX(${(1 - progress) * 16}px)` }}
       >
         →
       </span>
-      <p className="text-center text-lg font-bold text-[#E8D5A3]">ホーム</p>
+      <p className="text-center text-lg font-bold text-[#A88632]">ホーム</p>
       <p
         className="mt-6 text-center text-xs text-zinc-500"
         style={{ opacity: 0.35 + progress * 0.65 }}
@@ -229,7 +229,7 @@ export function ShopSwipeBackDeck({ children }: ShopSwipeBackDeckProps) {
         onPointerCancel={handlePointerCancel}
       >
         <motion.div
-          className="relative min-h-full bg-zinc-950"
+          className="relative min-h-full bg-white"
           style={{ x: shopX }}
         >
           {children}

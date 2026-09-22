@@ -6,7 +6,9 @@ export interface InboxThread {
   thread_id: number;
   peer_id: number;
   peer_label: string;
+  peer_nicename: string | null;
   shop_id: number | null;
+  shop_nicename: string | null;
   last_message: string | null;
   last_message_at: string | null;
   unread_count: number;
@@ -45,7 +47,9 @@ export function inboxThreadHref(thread: InboxThread): string {
     return `/account/messages/${thread.peer_id}`;
   }
   if (thread.kind === "shop_seller" && thread.shop_id) {
-    return `/shop/${thread.shop_id}/message?buyer=${encodeURIComponent(String(thread.peer_id))}`;
+    const shopSlug = thread.shop_nicename ?? String(thread.shop_id);
+    return `/shop/${shopSlug}/message?buyer=${encodeURIComponent(String(thread.peer_id))}`;
   }
-  return `/shop/${thread.peer_id}/message`;
+  const shopSlug = thread.peer_nicename ?? String(thread.peer_id);
+  return `/shop/${shopSlug}/message`;
 }

@@ -24,7 +24,7 @@ export function ProductCard({ product, href }: ProductCardProps) {
 
   const image = product.image_url ?? product.video_url;
 
-  const link = href ?? `/?product=${product.id}`;
+  const link = href ?? `/product/${product.id}`;
 
 
 
@@ -36,7 +36,7 @@ export function ProductCard({ product, href }: ProductCardProps) {
 
       prefetch={false}
 
-      className="glass-panel group relative block overflow-hidden rounded-2xl transition hover:border-[#C9A962]/30 hover:bg-zinc-900/90"
+      className="glass-panel group relative block overflow-hidden rounded-2xl transition hover:border-[#C9A962]/30 hover:bg-zinc-50/90"
 
     >
 
@@ -58,7 +58,7 @@ export function ProductCard({ product, href }: ProductCardProps) {
 
         ) : (
 
-          <div className="flex h-full items-center justify-center text-xs text-zinc-600">
+          <div className="flex h-full items-center justify-center text-xs text-zinc-500">
 
             No image
 
@@ -114,7 +114,7 @@ export function ProductCard({ product, href }: ProductCardProps) {
 
         )}
 
-        <p className="mt-0.5 line-clamp-2 text-sm font-semibold text-zinc-100">
+        <p className="mt-0.5 line-clamp-2 text-sm font-semibold text-zinc-900">
 
           {product.name}
 

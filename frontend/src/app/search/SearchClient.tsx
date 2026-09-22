@@ -1,7 +1,7 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ProductCard } from "@/components/catalog/ProductCard";
 import { PageShell } from "@/components/layout/PageShell";
 import { dismissKeyboard, useSearchResultFeedback } from "@/hooks/useSearchResultFeedback";
@@ -9,13 +9,28 @@ import { formatProductListCount } from "@/lib/format";
 import { getFeedProducts } from "@/lib/products";
 import type { FeedProduct } from "@/types/feed";
 
-export function SearchClient() {
+interface SearchClientProps {
+  initialItems?: FeedProduct[];
+  ssrQuery?: string;
+  ssrCategory?: string;
+  ssrPrefetched?: boolean;
+}
+
+export function SearchClient({
+  initialItems = [],
+  ssrQuery = "",
+  ssrCategory = "",
+  ssrPrefetched = false,
+}: SearchClientProps) {
   const searchParams = useSearchParams();
   const q = searchParams.get("q") ?? "";
   const category = searchParams.get("category") ?? "";
-  const [items, setItems] = useState<FeedProduct[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [items, setItems] = useState<FeedProduct[]>(initialItems);
+  const [loading, setLoading] = useState(!ssrPrefetched && Boolean(q || category));
   const [error, setError] = useState<string | null>(null);
+  const ssrConsumedRef = useRef(
+    ssrPrefetched && q === ssrQuery && category === ssrCategory
+  );
 
   const searchKey = `${q}|${category}`;
   const { resultRef, headingRef, highlighted } = useSearchResultFeedback(
@@ -24,18 +39,25 @@ export function SearchClient() {
   );
 
   useEffect(() => {
-    const params = new URLSearchParams();
-    if (q) params.set("q", q);
-    if (category) params.set("category", category);
-    params.set("limit", "48");
+    if (!q && !category) {
+      setItems([]);
+      setLoading(false);
+      setError(null);
+      return;
+    }
+
+    if (ssrConsumedRef.current) {
+      ssrConsumedRef.current = false;
+      return;
+    }
 
     setLoading(true);
     setError(null);
-    fetch(`/api/products?${params}`, { cache: "no-store" })
-      .then((res) => {
-        if (!res.ok) throw new Error("fetch failed");
-        return res.json() as Promise<Awaited<ReturnType<typeof getFeedProducts>>>;
-      })
+    void getFeedProducts({
+      q: q || undefined,
+      category: category || undefined,
+      limit: 48,
+    })
       .then((data) => setItems(data.items))
       .catch(() => setError("商品を読み込めませんでした"))
       .finally(() => setLoading(false));
@@ -43,6 +65,13 @@ export function SearchClient() {
 
   const title = category || "Search";
   const subtitle = category ? "カテゴリー商品" : "商品検索";
+  const returnTo = (() => {
+    const params = new URLSearchParams();
+    if (q) params.set("q", q);
+    if (category) params.set("category", category);
+    const qs = params.toString();
+    return `/search${qs ? `?${qs}` : ""}`;
+  })();
   const resultsLabel =
     q || category
       ? `検索結果${items.length > 0 ? `（${formatProductListCount(items.length, items.length)}）` : ""}`
@@ -63,11 +92,11 @@ export function SearchClient() {
           defaultValue={q}
           placeholder="商品名で検索…"
           enterKeyHint="search"
-          className="glass-panel flex-1 rounded-full px-4 py-3.5 text-sm text-zinc-50 placeholder:text-zinc-500 outline-none focus:border-[#C9A962]/50"
+          className="glass-panel flex-1 rounded-full px-4 py-3.5 text-sm text-zinc-900 placeholder:text-zinc-500 outline-none focus:border-[#C9A962]/50"
         />
         <button
           type="submit"
-          className="shrink-0 rounded-full border border-[#C9A962]/50 bg-[#C9A962]/25 px-5 py-3.5 text-sm font-semibold text-[#E8D5A3]"
+          className="shrink-0 rounded-full border border-[#C9A962]/50 bg-[#C9A962]/25 px-5 py-3.5 text-sm font-semibold text-[#A88632]"
         >
           検索
         </button>
@@ -88,13 +117,13 @@ export function SearchClient() {
 
         {category && (
           <p className="mb-4 text-sm text-zinc-400">
-            カテゴリー: <span className="font-medium text-[#E8D5A3]">{category}</span>
+            カテゴリー: <span className="font-medium text-[#A88632]">{category}</span>
           </p>
         )}
 
         {q && (
           <p className="mb-4 text-sm text-zinc-400">
-            キーワード: <span className="font-medium text-[#E8D5A3]">{q}</span>
+            キーワード: <span className="font-medium text-[#A88632]">{q}</span>
           </p>
         )}
 
@@ -123,7 +152,11 @@ export function SearchClient() {
           {!loading &&
             !error &&
             items.map((product) => (
-              <ProductCard key={product.id} product={product} />
+              <ProductCard
+                key={product.id}
+                product={product}
+                href={`/product/${product.id}?back=${encodeURIComponent(returnTo)}`}
+              />
             ))}
         </div>
       </section>

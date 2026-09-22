@@ -56,12 +56,12 @@ export function MediaPlayer({
     return (
       <video
         ref={videoRef}
-        src={src}
+        src={isActive ? src : undefined}
         className={`${fade} ${sizeClass} ${fitClass} object-center`}
         playsInline
         muted
         loop
-        preload="metadata"
+        preload={isActive ? "auto" : "none"}
         onError={() => setFailed(true)}
       />
     );

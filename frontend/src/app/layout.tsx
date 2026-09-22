@@ -36,7 +36,7 @@ export default function RootLayout({
       lang="ja"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="h-full overflow-hidden bg-zinc-950 font-sans text-zinc-100">
+      <body className="h-full overflow-hidden font-sans text-zinc-900">
         <AppShell>{children}</AppShell>
       </body>
     </html>

@@ -35,8 +35,16 @@ const nextConfig: NextConfig = {
         async rewrites() {
           return [
             {
+              source: "/api/products/:id/related",
+              destination: `${FASTAPI_ORIGIN}/api/products/:id/related`,
+            },
+            {
               source: "/api/products/upload",
               destination: `${FASTAPI_ORIGIN}/api/products/upload`,
+            },
+            {
+              source: "/api/products/mine/:path*",
+              destination: `${FASTAPI_ORIGIN}/api/products/mine/:path*`,
             },
             {
               source: "/api/product-categories",
@@ -67,6 +75,10 @@ const nextConfig: NextConfig = {
               destination: `${FASTAPI_ORIGIN}/api/interactions/:path*`,
             },
             {
+              source: "/api/gifts/:path*",
+              destination: `${FASTAPI_ORIGIN}/api/gifts/:path*`,
+            },
+            {
               source: "/api/inbox",
               destination: `${FASTAPI_ORIGIN}/api/inbox`,
             },
@@ -77,6 +89,14 @@ const nextConfig: NextConfig = {
             {
               source: "/api/notifications/:path*",
               destination: `${FASTAPI_ORIGIN}/api/notifications/:path*`,
+            },
+            {
+              source: "/api/posts",
+              destination: `${FASTAPI_ORIGIN}/api/posts`,
+            },
+            {
+              source: "/api/posts/:path*",
+              destination: `${FASTAPI_ORIGIN}/api/posts/:path*`,
             },
             {
               source: "/api/users/:path*",

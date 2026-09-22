@@ -1,51 +1,63 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { usePurchase } from "@/contexts/PurchaseContext";
-import { getShop } from "@/lib/products";
+import { recordProductView } from "@/lib/product-interactions";
+import {
+  fetchShopCached,
+  getCachedShopName,
+  primeShopFromProduct,
+} from "@/lib/shop-cache";
 import { ActionRail } from "./ActionRail";
 import { FeedSlideDeck } from "./FeedSlideDeck";
 import type { FeedProduct } from "@/types/feed";
 
 interface ProductSlideProps {
   product: FeedProduct;
+  slideIndex?: number;
+  activeIndex?: number;
+  mounted?: boolean;
 }
 
-const shopNameCache = new Map<number, string>();
-
-export function ProductSlide({ product }: ProductSlideProps) {
+export function ProductSlide({
+  product,
+  slideIndex,
+  activeIndex,
+  mounted = true,
+}: ProductSlideProps) {
   const router = useRouter();
-  const { openPurchase } = usePurchase();
   const sectionRef = useRef<HTMLElement>(null);
-  const [isActive, setIsActive] = useState(false);
+  const [isActiveInternal, setIsActiveInternal] = useState(false);
 
   const shopId = product.shop_id ?? 1;
+  const controlled = slideIndex !== undefined && activeIndex !== undefined;
+  const isActive = controlled ? slideIndex === activeIndex : isActiveInternal;
+
+  primeShopFromProduct(shopId, product.shop_name, product.shop_logo_url);
+
   const initialShopName =
     product.shop_name?.trim() ||
-    shopNameCache.get(shopId) ||
+    getCachedShopName(shopId) ||
     `Shop #${shopId}`;
   const [shopName, setShopName] = useState(initialShopName);
 
   useEffect(() => {
     setShopName(
-      product.shop_name?.trim() || shopNameCache.get(shopId) || `Shop #${shopId}`
+      product.shop_name?.trim() || getCachedShopName(shopId) || `Shop #${shopId}`
     );
   }, [product.shop_name, shopId]);
 
   useEffect(() => {
-    if (product.shop_name?.trim()) {
-      shopNameCache.set(shopId, product.shop_name.trim());
-      return;
-    }
+    if (product.shop_name?.trim()) return;
+    if (!isActive || !mounted) return;
 
     let alive = true;
-    getShop(shopId)
+    fetchShopCached(shopId)
       .then((shop) => {
         const resolved = shop.name?.trim();
-        if (!resolved) return;
-        shopNameCache.set(shopId, resolved);
-        if (alive) setShopName(resolved);
+        if (!resolved || !alive) return;
+        setShopName(resolved);
       })
       .catch(() => {
         /* keep fallback label */
@@ -53,35 +65,57 @@ export function ProductSlide({ product }: ProductSlideProps) {
     return () => {
       alive = false;
     };
-  }, [product.shop_name, shopId]);
+  }, [product.shop_name, shopId, isActive, mounted]);
 
   useEffect(() => {
+    if (controlled) return;
     const el = sectionRef.current;
     if (!el) return;
     const observer = new IntersectionObserver(
       ([entry]) =>
-        setIsActive(entry.isIntersecting && entry.intersectionRatio >= 0.55),
+        setIsActiveInternal(entry.isIntersecting && entry.intersectionRatio >= 0.55),
       { threshold: [0, 0.25, 0.55, 0.85, 1] }
     );
     observer.observe(el);
     return () => observer.disconnect();
-  }, []);
+  }, [controlled]);
+
+  useEffect(() => {
+    if (!isActive || !mounted) return;
+    void recordProductView(product.id).catch(() => {
+      /* 閲覧記録失敗は UI に影響させない */
+    });
+  }, [isActive, mounted, product.id]);
 
   const navigateToShop = useCallback(() => {
     router.push(`/shop/${shopId}`);
   }, [router, shopId]);
 
+  const openProductDetail = useCallback(() => {
+    router.push(`/product/${product.id}?back=${encodeURIComponent("/")}`);
+  }, [router, product.id]);
+
+  if (!mounted) {
+    return (
+      <section
+        ref={sectionRef}
+        className="relative h-full w-full bg-black"
+        aria-hidden
+      />
+    );
+  }
+
   return (
     <section
       ref={sectionRef}
-      className="feed-slide relative h-full w-full shrink-0 snap-start snap-always bg-black"
+      className="relative h-full w-full bg-black"
     >
       <FeedSlideDeck
         product={product}
         isActive={isActive}
         shopId={shopId}
         shopName={shopName}
-        onTap={() => openPurchase(product)}
+        onTap={openProductDetail}
         onGoShop={navigateToShop}
       />
 
@@ -95,9 +129,14 @@ export function ProductSlide({ product }: ProductSlideProps) {
             isActive ? "translate-y-0 opacity-100" : "translate-y-3 opacity-0"
           }`}
         >
-          <p className="text-[10px] font-medium leading-relaxed tracking-wider text-[#C9A962]/90">
+          <Link
+            href={`/shop/${shopId}`}
+            prefetch={false}
+            onClick={(e) => e.stopPropagation()}
+            className="pointer-events-auto inline-block max-w-full truncate text-[10px] font-medium leading-relaxed tracking-wider text-[#C9A962]/90 transition hover:text-[#E8D5A3] active:opacity-80"
+          >
             {shopName}
-          </p>
+          </Link>
           <h2 className="mt-2 line-clamp-2 text-sm font-medium leading-relaxed text-white/90 drop-shadow-md">
             {product.name}
           </h2>
@@ -109,9 +148,9 @@ export function ProductSlide({ product }: ProductSlideProps) {
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
-                openPurchase(product);
+                openProductDetail();
               }}
-              className="pointer-events-auto rounded-full border border-white/30 bg-white/15 px-5 py-2.5 text-xs font-bold text-white backdrop-blur-md transition hover:bg-white/25 active:scale-95"
+              className="feed-glass-pill pointer-events-auto px-5 py-2.5 text-xs font-bold"
             >
               購入
             </button>

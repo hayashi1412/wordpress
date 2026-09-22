@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import { usePollWhenVisible } from "@/hooks/usePollWhenVisible";
 import { fetchInbox, inboxThreadHref, type InboxThread } from "@/lib/inbox";
 import {
   fetchNotifications,
@@ -26,8 +27,10 @@ export function InboxClient() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async (options?: { silent?: boolean }) => {
+    if (!options?.silent) {
+      setLoading(true);
+    }
     setError(null);
     try {
       const [inbox, notif] = await Promise.all([fetchInbox(), fetchNotifications()]);
@@ -35,15 +38,23 @@ export function InboxClient() {
       setNotifications(notif.items);
       setUnreadNotifications(notif.unread_count);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "読み込みに失敗しました");
+      if (!options?.silent) {
+        setError(err instanceof Error ? err.message : "読み込みに失敗しました");
+      }
     } finally {
-      setLoading(false);
+      if (!options?.silent) {
+        setLoading(false);
+      }
     }
   }, []);
+
+  const pollInbox = useCallback(() => load({ silent: true }), [load]);
 
   useEffect(() => {
     void load();
   }, [load]);
+
+  usePollWhenVisible(pollInbox, 5000, tab === "messages");
 
   const handleMarkAllRead = async () => {
     try {
@@ -62,8 +73,8 @@ export function InboxClient() {
           onClick={() => setTab("messages")}
           className={`flex-1 rounded-full py-2.5 text-xs font-semibold ${
             tab === "messages"
-              ? "bg-[#C9A962]/20 text-[#E8D5A3]"
-              : "border border-white/10 text-zinc-400"
+              ? "bg-[#C9A962]/20 text-[#A88632]"
+              : "border border-zinc-200 text-zinc-400"
           }`}
         >
           メッセージ
@@ -73,8 +84,8 @@ export function InboxClient() {
           onClick={() => setTab("notifications")}
           className={`relative flex-1 rounded-full py-2.5 text-xs font-semibold ${
             tab === "notifications"
-              ? "bg-[#C9A962]/20 text-[#E8D5A3]"
-              : "border border-white/10 text-zinc-400"
+              ? "bg-[#C9A962]/20 text-[#A88632]"
+              : "border border-zinc-200 text-zinc-400"
           }`}
         >
           通知
@@ -98,20 +109,20 @@ export function InboxClient() {
         threads.length === 0 ? (
           <p className="py-8 text-center text-sm text-zinc-500">メッセージはまだありません</p>
         ) : (
-          <ul className="divide-y divide-white/10 rounded-2xl border border-white/10 overflow-hidden">
+          <ul className="divide-y divide-white/10 rounded-2xl border border-zinc-200 overflow-hidden">
             {threads.map((thread) => (
               <li key={`${thread.kind}-${thread.thread_id}`}>
                 <Link
                   href={inboxThreadHref(thread)}
-                  className="flex items-start gap-3 px-4 py-3 transition hover:bg-white/5"
+                  className="flex items-start gap-3 px-4 py-3 transition hover:bg-zinc-50"
                 >
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium text-zinc-100">{thread.peer_label}</p>
+                    <p className="truncate text-sm font-medium text-zinc-900">{thread.peer_label}</p>
                     <p className="truncate text-xs text-zinc-500">
                       {thread.last_message ?? "（メッセージなし）"}
                     </p>
                   </div>
-                  <span className="shrink-0 text-[10px] text-zinc-600">
+                  <span className="shrink-0 text-[10px] text-zinc-500">
                     {formatTime(thread.last_message_at)}
                   </span>
                 </Link>
@@ -133,15 +144,15 @@ export function InboxClient() {
           {notifications.length === 0 ? (
             <p className="py-8 text-center text-sm text-zinc-500">通知はありません</p>
           ) : (
-            <ul className="divide-y divide-white/10 rounded-2xl border border-white/10 overflow-hidden">
+            <ul className="divide-y divide-white/10 rounded-2xl border border-zinc-200 overflow-hidden">
               {notifications.map((item) => (
                 <li
                   key={item.id}
                   className={`px-4 py-3 ${item.is_read ? "opacity-70" : "bg-white/[0.03]"}`}
                 >
-                  <p className="text-sm font-medium text-zinc-100">{item.title}</p>
+                  <p className="text-sm font-medium text-zinc-900">{item.title}</p>
                   <p className="mt-0.5 text-xs text-zinc-400">{item.body}</p>
-                  <p className="mt-1 text-[10px] text-zinc-600">{formatTime(item.created_at)}</p>
+                  <p className="mt-1 text-[10px] text-zinc-500">{formatTime(item.created_at)}</p>
                 </li>
               ))}
             </ul>

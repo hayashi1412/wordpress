@@ -13,10 +13,10 @@ export function TagTile({ tag, selected, onSelect }: TagTileProps) {
     <button
       type="button"
       onClick={onSelect}
-      className={`group relative h-28 w-[7.25rem] shrink-0 overflow-hidden rounded-xl border text-left transition-all ${
+      className={`group relative h-28 w-[7.25rem] shrink-0 overflow-hidden rounded-xl text-left shadow-sm transition-all ${
         selected
-          ? "border-[#C9A962]/70 ring-2 ring-[#C9A962]/40"
-          : "border-white/15 hover:border-[#C9A962]/35"
+          ? "ring-2 ring-[#C9A962]/50 shadow-[0_8px_28px_rgba(201,169,98,0.18)]"
+          : "ring-1 ring-white/70 hover:ring-[#C9A962]/35"
       }`}
     >
       {tag.image_url ? (
@@ -24,13 +24,13 @@ export function TagTile({ tag, selected, onSelect }: TagTileProps) {
         <img
           src={tag.image_url}
           alt=""
-          className="absolute inset-0 h-full w-full object-cover opacity-80"
+          className="absolute inset-0 h-full w-full object-cover"
         />
       ) : (
-        <div className="absolute inset-0 bg-gradient-to-br from-[#C9A962]/20 to-zinc-900" />
+        <div className="absolute inset-0 bg-gradient-to-br from-[#f5f0e6] to-zinc-100" />
       )}
-      <div className="absolute inset-0 bg-gradient-to-t from-black/80 to-black/20" />
-      <p className="absolute right-3 bottom-3 left-3 text-xs font-semibold leading-relaxed text-[#E8D5A3]">
+      <div className="absolute inset-0 bg-gradient-to-t from-black/55 to-transparent" />
+      <p className="absolute right-3 bottom-3 left-3 text-xs font-semibold leading-relaxed text-white drop-shadow-sm">
         {tag.name}
       </p>
     </button>

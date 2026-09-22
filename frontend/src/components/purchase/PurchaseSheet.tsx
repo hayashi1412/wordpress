@@ -1,31 +1,25 @@
-"use client";
+﻿"use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePurchase } from "@/contexts/PurchaseContext";
 import { ProductImageCarousel } from "@/components/purchase/ProductImageCarousel";
+import { GiftCreatePanel } from "@/components/gift/GiftCreatePanel";
 import { ProductInteractionControls } from "@/components/interactions/ProductInteractionControls";
 import { addToCart } from "@/lib/cart";
 import { getProduct } from "@/lib/products";
 import { redirectToStripeCheckout } from "@/lib/checkout";
-import { createSocialGift } from "@/lib/gifts";
 import { getToken } from "@/lib/auth";
+import { RelatedProducts } from "@/components/product/RelatedProducts";
+import { ProductReviewsPanel } from "@/components/product/ProductReviewsPanel";
+import { StarRating } from "@/components/product/StarRating";
 import { collectProductImages } from "@/lib/product-images";
+import { fetchProductReviews } from "@/lib/reviews";
+import { categoryExplorePath } from "@/lib/categories";
+import { formatShippingFeeLabel } from "@/lib/shipping-fee";
 import type { FeedProduct, PurchaseSelection } from "@/types/feed";
 
 type DetailTab = "description" | "details" | "reviews";
-
-function Stars({ rating }: { rating: number }) {
-  return (
-    <div className="flex items-center gap-0.5 text-[#C9A962]" aria-label={`rating ${rating}`}>
-      {Array.from({ length: 5 }).map((_, i) => (
-        <span key={i} className={i < Math.round(rating) ? "opacity-100" : "opacity-30"}>
-          ★
-        </span>
-      ))}
-      <span className="ml-1 text-xs text-zinc-400">{rating.toFixed(1)}</span>
-    </div>
-  );
-}
 
 function OptionPills({
   label,
@@ -47,10 +41,10 @@ function OptionPills({
             key={opt}
             type="button"
             onClick={() => onSelect(opt)}
-            className={`rounded-full border px-4 py-2 text-sm transition-all duration-300 ${
+            className={`rounded-full px-4 py-2 text-sm transition-all duration-300 ${
               selected === opt
-                ? "border-[#C9A962]/60 bg-[#C9A962]/20 text-[#E8D5A3]"
-                : "border-white/20 bg-white/5 text-zinc-300 hover:border-white/30 active:scale-95"
+                ? "liquid-glass-accent border-0 text-white shadow-none"
+                : "liquid-glass-chip text-zinc-600 hover:text-zinc-900"
             }`}
           >
             {opt}
@@ -72,14 +66,22 @@ export function PurchaseSheet() {
   const sheetRef = useRef<HTMLDivElement>(null);
   const dragStartY = useRef<number | null>(null);
   const [dragOffset, setDragOffset] = useState(0);
-  const [loading, setLoading] = useState<"cart" | "buy" | "gift" | null>(null);
+  const [loading, setLoading] = useState<"cart" | "buy" | null>(null);
   const [message, setMessage] = useState<{ type: "ok" | "err"; text: string } | null>(null);
   const [selection, setSelection] = useState<PurchaseSelection>({ color: "", size: "" });
   const [activeTab, setActiveTab] = useState<DetailTab>("description");
   const [detailProduct, setDetailProduct] = useState<FeedProduct | null>(null);
+  const [giftPanelOpen, setGiftPanelOpen] = useState(false);
+  const [reviewSummary, setReviewSummary] = useState({ average_rating: 0, review_count: 0 });
 
-  const rating = product ? 4 + (product.id % 6) / 10 : 5;
   const displayProduct = detailProduct ?? product;
+
+  const handleReviewSummary = useCallback(
+    (summary: { average_rating: number; review_count: number }) => {
+      setReviewSummary(summary);
+    },
+    []
+  );
 
   useEffect(() => {
     if (!product) return;
@@ -91,6 +93,16 @@ export function PurchaseSheet() {
     setDragOffset(0);
     setActiveTab("description");
     setDetailProduct(null);
+    void fetchProductReviews(product.id, { limit: 1 })
+      .then((data) => {
+        setReviewSummary({
+          average_rating: data.average_rating,
+          review_count: data.review_count,
+        });
+      })
+      .catch(() => {
+        setReviewSummary({ average_rating: 0, review_count: 0 });
+      });
   }, [product]);
 
   useEffect(() => {
@@ -155,38 +167,14 @@ export function PurchaseSheet() {
     }
   };
 
-  const handleGift = async () => {
+  const handleGift = () => {
     if (!product) return;
     if (!getToken()) {
       setMessage({ type: "err", text: "ギフトを送るにはログインが必要です" });
       return;
     }
-    setLoading("gift");
     setMessage(null);
-    try {
-      const gift = await createSocialGift(product.id);
-      const url = gift.claim_url;
-      if (navigator.share) {
-        await navigator.share({
-          title: `${product.name} のギフト`,
-          text: "住所を知らなくても贈れるギフトリンクです",
-          url,
-        });
-      } else {
-        await navigator.clipboard.writeText(url);
-      }
-      setMessage({
-        type: "ok",
-        text: "ギフトリンクを作成しました。相手に共有してください。",
-      });
-    } catch (err) {
-      setMessage({
-        type: "err",
-        text: err instanceof Error ? err.message : "ギフトリンクの作成に失敗しました",
-      });
-    } finally {
-      setLoading(null);
-    }
+    setGiftPanelOpen(true);
   };
 
   const onPointerDown = (e: React.PointerEvent) => {
@@ -216,7 +204,7 @@ export function PurchaseSheet() {
     >
       <button
         type="button"
-        className="absolute inset-0 bg-black/70 backdrop-blur-sm"
+        className="absolute inset-0 bg-zinc-900/30 backdrop-blur-sm"
         aria-label="Close"
         onClick={handleClose}
       />
@@ -228,7 +216,7 @@ export function PurchaseSheet() {
         style={{
           transform: isOpen ? `translateY(${dragOffset}px)` : "translateY(100%)",
         }}
-        className="purchase-sheet relative z-10 flex h-[min(92dvh,820px)] max-h-[min(92dvh,820px)] w-full max-w-[400px] flex-col overflow-hidden rounded-t-3xl border border-white/20 bg-zinc-950 shadow-2xl transition-transform duration-300 sm:max-w-[540px] sm:rounded-3xl"
+        className="purchase-sheet liquid-glass relative z-10 flex h-[min(92dvh,820px)] max-h-[min(92dvh,820px)] w-full max-w-[400px] flex-col overflow-hidden rounded-t-3xl shadow-2xl transition-transform duration-300 sm:max-w-[540px] sm:rounded-3xl"
         data-open={isOpen}
       >
         <div
@@ -245,7 +233,7 @@ export function PurchaseSheet() {
         <button
           type="button"
           onClick={handleClose}
-          className="absolute top-4 right-4 z-20 rounded-full border border-white/20 bg-black/50 px-3 py-1 text-sm text-zinc-300"
+          className="liquid-glass-chip absolute top-4 right-4 z-20 px-3 py-1 text-sm text-zinc-600"
           aria-label="Close"
         >
           ×
@@ -261,17 +249,27 @@ export function PurchaseSheet() {
 
           <div className="px-5 pt-3 pb-2 sm:px-7 sm:pt-4">
             {displayProduct.category && (
-              <p className="text-xs font-medium tracking-wider text-[#C9A962]">
+              <Link
+                href={categoryExplorePath(displayProduct.category)}
+                className="inline-block text-xs font-medium tracking-wider text-[#C9A962] transition hover:text-[#A88632]"
+              >
                 {displayProduct.category}
-              </p>
+              </Link>
             )}
-            <h2 className="mt-1 pr-8 text-lg font-bold leading-snug text-zinc-100 sm:text-xl">
+            <h2 className="mt-1 pr-8 text-lg font-bold leading-snug text-zinc-900 sm:text-xl">
               {displayProduct.name}
             </h2>
-            <Stars rating={rating} />
+            {reviewSummary.review_count > 0 ? (
+              <div className="mt-1">
+                <StarRating rating={reviewSummary.average_rating} />
+              </div>
+            ) : null}
             <p className="mt-2 text-2xl font-semibold text-[#C9A962] sm:text-3xl">
               ¥{displayProduct.price.toLocaleString()}
               <span className="ml-2 text-sm font-normal text-zinc-500">税込</span>
+            </p>
+            <p className="mt-1 text-sm text-zinc-400">
+              {formatShippingFeeLabel(displayProduct.shipping_fee)}
             </p>
             <div className="mt-2">
               <ProductInteractionControls
@@ -286,16 +284,14 @@ export function PurchaseSheet() {
             )}
           </div>
 
-          <div className="sticky top-0 z-10 flex gap-1 border-b border-white/10 bg-zinc-950/95 px-5 backdrop-blur-md sm:px-7">
+          <div className="product-detail-tabs sticky top-0 z-10 mx-5 sm:mx-7">
             {(Object.keys(TAB_LABELS) as DetailTab[]).map((tab) => (
               <button
                 key={tab}
                 type="button"
                 onClick={() => setActiveTab(tab)}
-                className={`flex-1 border-b-2 px-2 py-3 text-xs font-semibold transition sm:text-sm ${
-                  activeTab === tab
-                    ? "border-[#C9A962] text-[#E8D5A3]"
-                    : "border-transparent text-zinc-500 hover:text-zinc-300"
+                className={`product-detail-tab${
+                  activeTab === tab ? " product-detail-tab--active" : ""
                 }`}
               >
                 {TAB_LABELS[tab]}
@@ -305,8 +301,8 @@ export function PurchaseSheet() {
 
           <div className="px-5 py-5 sm:px-7 sm:py-6">
             {activeTab === "description" && (
-              <article className="purchase-description min-h-[32dvh] rounded-2xl border border-white/10 bg-zinc-900/60 px-4 py-5 sm:min-h-[280px] sm:px-5 sm:py-6">
-                <div className="purchase-description text-[15px] leading-[1.85] tracking-wide text-zinc-100 sm:text-base sm:leading-8">
+              <article className="glass-panel purchase-description min-h-[32dvh] px-4 py-5 sm:min-h-[280px] sm:px-5 sm:py-6">
+                <div className="purchase-description text-[15px] leading-[1.85] tracking-wide text-zinc-900 sm:text-base sm:leading-8">
                   {displayProduct.description?.trim() || "商品説明は準備中です。"}
                 </div>
               </article>
@@ -329,34 +325,34 @@ export function PurchaseSheet() {
               </div>
             )}
 
-            {activeTab === "reviews" && (
-              <div className="flex min-h-[32dvh] flex-col items-center justify-center rounded-xl border border-white/10 bg-white/5 px-4 py-10 text-center sm:min-h-[280px]">
-                <p className="text-sm text-zinc-400">レビュー機能は準備中です。</p>
-                <p className="mt-1 text-xs text-zinc-500">
-                  近日中にユーザーレビューを公開予定です。
-                </p>
-              </div>
+            {activeTab === "reviews" && displayProduct && (
+              <ProductReviewsPanel
+                productId={displayProduct.id}
+                onSummary={handleReviewSummary}
+              />
             )}
 
             {message && (
               <p
                 className={`mt-5 whitespace-pre-wrap break-words rounded-xl px-3 py-2 text-center text-sm ${
                   message.type === "ok"
-                    ? "border border-[#C9A962]/30 bg-[#C9A962]/10 text-[#E8D5A3]"
+                    ? "border border-[#C9A962]/30 bg-[#C9A962]/10 text-[#A88632]"
                     : "border border-rose-500/30 bg-rose-950/40 text-rose-300"
                 }`}
               >
                 {message.text}
               </p>
             )}
+
+            <RelatedProducts productId={displayProduct.id} />
           </div>
 
-          <div className="space-y-2 border-t border-white/10 px-5 pt-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:space-y-3 sm:px-7 sm:pt-5 sm:pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+          <div className="space-y-2 border-t border-zinc-200 px-5 pt-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:space-y-3 sm:px-7 sm:pt-5 sm:pb-[max(1.5rem,env(safe-area-inset-bottom))]">
             <button
               type="button"
               disabled={loading !== null || !displayProduct.in_stock}
               onClick={handleBuyNow}
-              className="w-full rounded-full border border-[#C9A962]/50 bg-[#C9A962]/30 py-3 text-base font-bold text-[#E8D5A3] transition hover:bg-[#C9A962]/40 active:scale-[0.98] disabled:opacity-50 sm:py-3.5"
+              className="w-full rounded-full border border-[#C9A962]/50 bg-[#C9A962]/30 py-3 text-base font-bold text-[#A88632] transition hover:bg-[#C9A962]/40 active:scale-[0.98] disabled:opacity-50 sm:py-3.5"
             >
               {loading === "buy" ? "Stripeへ移動中…" : "今すぐ購入・レジへ"}
             </button>
@@ -364,21 +360,28 @@ export function PurchaseSheet() {
               type="button"
               disabled={loading !== null}
               onClick={handleGift}
-              className="glass-panel w-full rounded-full py-3 text-sm font-semibold text-zinc-100 transition hover:bg-white/15 active:scale-[0.98] disabled:opacity-50 sm:py-3.5 sm:text-base"
+              className="glass-panel w-full rounded-full py-3 text-sm font-semibold text-zinc-900 transition hover:bg-zinc-100 active:scale-[0.98] disabled:opacity-50 sm:py-3.5 sm:text-base"
             >
-              {loading === "gift" ? "リンク作成中…" : "🎁 ギフトリンクを作成"}
+              🎁 ギフトリンクを作成
             </button>
             <button
               type="button"
               disabled={loading !== null}
               onClick={handleAddToCart}
-              className="glass-panel w-full rounded-full py-3 text-sm font-semibold text-zinc-100 transition hover:bg-white/15 active:scale-[0.98] disabled:opacity-50 sm:py-3.5 sm:text-base"
+              className="glass-panel w-full rounded-full py-3 text-sm font-semibold text-zinc-900 transition hover:bg-zinc-100 active:scale-[0.98] disabled:opacity-50 sm:py-3.5 sm:text-base"
             >
               {loading === "cart" ? "追加中…" : "カートに追加"}
             </button>
           </div>
         </div>
       </div>
+      {product && (
+        <GiftCreatePanel
+          product={product}
+          open={giftPanelOpen}
+          onClose={() => setGiftPanelOpen(false)}
+        />
+      )}
     </div>
   );
 }

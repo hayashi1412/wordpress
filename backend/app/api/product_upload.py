@@ -40,11 +40,17 @@ from fastapi import APIRouter, File, Form, Header, HTTPException, UploadFile, st
 
 from app.core.config import settings
 
-from app.schemas.product_upload import ProductUploadResponse, WCCategoryItem, WCTagItem
+from app.schemas.product_upload import (
+    MyListingDraft,
+    ProductDeleteResponse,
+    ProductUploadResponse,
+    WCCategoryItem,
+    WCTagItem,
+)
 
 from app.services.product_catalog import catalog
 
-from app.services.woocommerce_client import WooCommerceClient
+from app.services.woocommerce_client import WooCommerceClient, _extract_video_url, _meta_value, _parse_shipping_fee
 
 from app.services.wordpress_jwt_client import WordPressJWTClient
 
@@ -63,6 +69,86 @@ router = APIRouter()
 ALLOWED_UPLOAD_ROLES = {"administrator", "shop_manager"}
 
 MAX_UPLOAD_FILES = 10
+
+
+def _vendor_id_from_wp_user(wp_user: dict) -> int:
+    try:
+        return int(wp_user.get("id") or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def _assert_vendor_owns_product(wc: WooCommerceClient, product_id: int, vendor_user_id: int) -> dict:
+    if product_id < 1:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid product id")
+    try:
+        owner_id = wc.get_product_vendor_id(product_id)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"商品の確認に失敗しました: {exc}",
+        ) from exc
+    if owner_id != vendor_user_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="この商品を編集する権限がありません",
+        )
+    return wc.get_product_raw(product_id)
+
+
+def _pick_leaf_category_id(categories: list[dict]) -> int | None:
+    if not categories:
+        return None
+    parent_ids = {
+        int(c["parent"])
+        for c in categories
+        if isinstance(c, dict) and c.get("parent") is not None
+    }
+    for cat in categories:
+        if not isinstance(cat, dict) or cat.get("id") is None:
+            continue
+        cat_id = int(cat["id"])
+        if cat_id not in parent_ids:
+            return cat_id
+    try:
+        return int(categories[0]["id"])
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def _copy_media_from_wc_product(
+    data: dict,
+) -> tuple[list[dict], str | None, int | None, str | None, int | None]:
+    gallery: list[dict] = []
+    for img in data.get("images") or []:
+        if not isinstance(img, dict):
+            continue
+        src = img.get("src")
+        if not src:
+            continue
+        entry: dict = {"src": str(src)}
+        raw_id = img.get("id")
+        if raw_id is not None:
+            try:
+                entry["id"] = int(raw_id)
+            except (TypeError, ValueError):
+                pass
+        gallery.append(entry)
+
+    image_url = gallery[0]["src"] if gallery else None
+    image_id = gallery[0].get("id") if gallery else None
+    video_url = _extract_video_url(data)
+    video_media_id = None
+    meta = data.get("meta_data") or []
+    raw_vid = _meta_value(meta, "_video_media_id")
+    if raw_vid:
+        try:
+            video_media_id = int(raw_vid)
+        except (TypeError, ValueError):
+            pass
+    return gallery, image_url, image_id, video_url, video_media_id
 
 
 
@@ -198,19 +284,114 @@ def list_product_tags() -> list[WCTagItem]:
     return items
 
 
+@router.get("/products/mine/{product_id}", response_model=MyListingDraft)
+def get_my_listing_draft(
+    product_id: int,
+    authorization: str | None = Header(default=None),
+) -> MyListingDraft:
+    """出品フォーム再編集用に自分の商品（下書き含む）を取得"""
+    token = _extract_bearer(authorization)
+    jwt_client = WordPressJWTClient(
+        base_url=settings.wordpress_url,
+        verify_ssl=settings.WOOCOMMERCE_VERIFY_SSL,
+    )
+    jwt_client.validate_token(token)
+    wp_user = jwt_client.get_current_user(token)
+    WordPressJWTClient.require_upload_role(wp_user, ALLOWED_UPLOAD_ROLES)
+    vendor_id = _vendor_id_from_wp_user(wp_user)
+    wc = _get_wc_client()
+    data = _assert_vendor_owns_product(wc, product_id, vendor_id)
+
+    from app.services.feed_mapper import normalize_product_description
+    from app.services.woocommerce_client import _wc_html_field
+
+    desc = normalize_product_description(_wc_html_field(data.get("description"))) or ""
+    price_raw = data.get("price") or data.get("regular_price") or "0"
+    try:
+        price = int(float(str(price_raw).replace(",", "")))
+    except (ValueError, TypeError):
+        price = 0
+
+    categories = [c for c in data.get("categories") or [] if isinstance(c, dict)]
+    tags = [
+        str(t.get("name") or "").strip()
+        for t in data.get("tags") or []
+        if isinstance(t, dict) and t.get("name")
+    ]
+    image_urls = [
+        str(img["src"]).strip()
+        for img in data.get("images") or []
+        if isinstance(img, dict) and img.get("src")
+    ]
+    meta = data.get("meta_data") or []
+    shipping_fee = _parse_shipping_fee(meta)
+    return MyListingDraft(
+        product_id=product_id,
+        title=(data.get("name") or "").strip() or "無題の下書き",
+        price=price,
+        shipping_fee=shipping_fee,
+        description=desc,
+        category_id=_pick_leaf_category_id(categories),
+        tags=tags,
+        status=(data.get("status") or "draft").strip(),
+        image_urls=image_urls,
+    )
+
+
+@router.delete("/products/mine/{product_id}", response_model=ProductDeleteResponse)
+def delete_my_listing(
+    product_id: int,
+    authorization: str | None = Header(default=None),
+) -> ProductDeleteResponse:
+    """自分の出品（下書き・公開済み）を削除"""
+    token = _extract_bearer(authorization)
+    jwt_client = WordPressJWTClient(
+        base_url=settings.wordpress_url,
+        verify_ssl=settings.WOOCOMMERCE_VERIFY_SSL,
+    )
+    jwt_client.validate_token(token)
+    wp_user = jwt_client.get_current_user(token)
+    WordPressJWTClient.require_upload_role(wp_user, ALLOWED_UPLOAD_ROLES)
+    vendor_id = _vendor_id_from_wp_user(wp_user)
+    wc = _get_wc_client()
+    _assert_vendor_owns_product(wc, product_id, vendor_id)
+
+    try:
+        wc.delete_product(product_id, force=True)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.exception("WooCommerce product delete failed")
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"商品の削除に失敗しました: {exc}",
+        ) from exc
+
+    catalog.invalidate_cache()
+    return ProductDeleteResponse(product_id=product_id, message="商品を削除しました")
+
+
 @router.post("/products/upload", response_model=ProductUploadResponse)
 
 async def upload_product(
 
-    title: str = Form(..., min_length=1, max_length=200),
+    title: str = Form(default="", max_length=200),
 
-    price: int = Form(..., gt=0),
+    price: int = Form(default=0, ge=0),
 
-    description: str = Form(..., min_length=1),
+    shipping_fee: int = Form(default=0, ge=0),
+
+    description: str = Form(default=""),
 
     category_id: int | None = Form(default=None),
 
     tags: str | None = Form(default=None),
+
+    status: str = Form(default="publish"),
+
+    product_id: int | None = Form(default=None),
+
+    copy_from_product_id: int | None = Form(default=None),
 
     file: UploadFile | None = File(None),
 
@@ -314,7 +495,39 @@ async def upload_product(
 
     )
 
+    listing_status = (status or "publish").strip().lower()
+    if listing_status not in ("publish", "draft"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="status は publish または draft を指定してください",
+        )
+    is_draft = listing_status == "draft"
+    title_clean = title.strip()
+    description_clean = description.strip()
 
+    if is_draft:
+        if not title_clean and not description_clean and not (file and file.filename) and not files:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="下書き保存する内容を入力してください",
+            )
+        if not title_clean:
+            title_clean = "無題の下書き"
+        if not description_clean:
+            description_clean = " "
+    else:
+        if not title_clean or not description_clean or price <= 0:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="商品名・価格・説明を入力してください",
+            )
+        if category_id is None or category_id < 1:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="カテゴリーを選択してください",
+            )
+
+    vendor_user_id = _vendor_id_from_wp_user(wp_user)
 
     media_client = WordPressMediaClient(
 
@@ -516,87 +729,88 @@ async def upload_product(
 
     print("[出品デバッグ] ステップ2 開始: WooCommerce 商品登録", flush=True)
 
+    if (
+        not (product_id and product_id > 0)
+        and copy_from_product_id
+        and copy_from_product_id > 0
+        and not gallery_images
+    ):
+        source_data = _assert_vendor_owns_product(wc, copy_from_product_id, vendor_user_id)
+        (
+            gallery_images,
+            image_url,
+            image_id,
+            video_url,
+            video_media_id,
+        ) = _copy_media_from_wc_product(source_data)
+        print(
+            f"[出品デバッグ] 複製元 product_id={copy_from_product_id} "
+            f"images={len(gallery_images)} video={bool(video_url)}",
+            flush=True,
+        )
 
+    tag_names = [
+        t.strip()
+        for t in (tags or "").replace("、", ",").split(",")
+        if t.strip()
+    ]
 
     try:
-
-        tag_names = [
-            t.strip()
-            for t in (tags or "").replace("、", ",").split(",")
-            if t.strip()
-        ]
-
-        try:
-            vendor_user_id = int(wp_user.get("id") or 0)
-        except (TypeError, ValueError):
-            vendor_user_id = 0
-
-        created = wc.create_product(
-
-            name=title.strip(),
-
-            price=price,
-
-            description=description.strip(),
-
-            images=gallery_images or None,
-
-            image_url=image_url if not gallery_images else None,
-
-            image_id=image_id if not gallery_images else None,
-
-            video_url=video_url,
-
-            video_media_id=video_media_id,
-
-            vendor_user_id=vendor_user_id if vendor_user_id > 0 else None,
-
-            category_id=category_id,
-
-            tag_names=tag_names or None,
-
-        )
-
+        was_update = product_id is not None and product_id > 0
+        if was_update:
+            _assert_vendor_owns_product(wc, product_id, vendor_user_id)
+            created = wc.update_product(
+                product_id,
+                name=title_clean,
+                price=price,
+                description=description_clean,
+                images=gallery_images or None,
+                image_url=image_url if not gallery_images else None,
+                image_id=image_id if not gallery_images else None,
+                video_url=video_url,
+                video_media_id=video_media_id,
+                category_id=category_id,
+                tag_names=tag_names or None,
+                status=listing_status,
+                replace_images=bool(upload_files),
+                shipping_fee=max(shipping_fee, 0),
+            )
+        else:
+            created = wc.create_product(
+                name=title_clean,
+                price=price,
+                description=description_clean,
+                images=gallery_images or None,
+                image_url=image_url if not gallery_images else None,
+                image_id=image_id if not gallery_images else None,
+                video_url=video_url,
+                video_media_id=video_media_id,
+                vendor_user_id=vendor_user_id if vendor_user_id > 0 else None,
+                category_id=category_id,
+                tag_names=tag_names or None,
+                status=listing_status,
+                shipping_fee=max(shipping_fee, 0),
+            )
     except HTTPException:
-
         raise
-
     except httpx.HTTPStatusError as exc:
-
-        logger.exception("WooCommerce product create HTTPStatusError")
-
+        logger.exception("WooCommerce product save HTTPStatusError")
         body = exc.response.text[:2000] if exc.response.text else str(exc)
-
         print(
-
             f"[出品デバッグ] WooCommerce HTTPStatusError status={exc.response.status_code} "
-
             f"body={body}",
-
             flush=True,
-
         )
-
         raise HTTPException(
-
             status_code=status.HTTP_502_BAD_GATEWAY,
-
             detail=f"WooCommerce への商品登録に失敗しました (HTTP {exc.response.status_code}): {body}",
-
         ) from exc
-
     except Exception as exc:
-
-        logger.exception("WooCommerce product create failed")
-
+        logger.exception("WooCommerce product save failed")
         print(f"[出品デバッグ] WooCommerce 未処理例外: {exc}\n{traceback.format_exc()}", flush=True)
-
         raise HTTPException(
-
             status_code=status.HTTP_502_BAD_GATEWAY,
-
-            detail=f"商品の作成に失敗しました: {exc}",
-
+            detail=f"商品の保存に失敗しました: {exc}",
         ) from exc
 
 
@@ -635,15 +849,27 @@ async def upload_product(
 
 
 
+    updating = was_update
+    if is_draft:
+        message = "下書きを保存しました"
+    elif updating:
+        message = "商品を更新しました"
+    else:
+        message = "商品を登録しました"
+
     return ProductUploadResponse(
 
         product_id=product_id,
 
-        title=title.strip(),
+        title=title_clean,
+
+        status=listing_status,
 
         media_id=uploaded_media_id,
 
         media_url=uploaded_media_url,
+
+        message=message,
 
     )
 

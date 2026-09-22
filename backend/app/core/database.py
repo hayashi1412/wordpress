@@ -10,6 +10,17 @@ from app.utils.mysql_conn import ensure_mysql_charset
 
 logger = logging.getLogger(__name__)
 
+_database_available = True
+
+
+def is_database_available() -> bool:
+    return _database_available
+
+
+def set_database_available(available: bool) -> None:
+    global _database_available
+    _database_available = available
+
 
 def _resolve_database_url() -> str:
     explicit = settings.DATABASE_URL.strip()
@@ -77,6 +88,13 @@ def shutdown_database() -> None:
 
 
 def get_db() -> Generator[Session, None, None]:
+    if not _database_available:
+        from fastapi import HTTPException, status
+
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="データベースに接続できません。SSH トンネルと MySQL の起動を確認してください。",
+        )
     db = SessionLocal()
     try:
         yield db
@@ -90,6 +108,7 @@ def init_db() -> None:
 
     table_names = sorted(Base.metadata.tables.keys())
     Base.metadata.create_all(bind=engine)
+    _ensure_legacy_columns()
 
     try:
         with engine.connect() as conn:
@@ -106,6 +125,65 @@ def init_db() -> None:
             settings.database_backend_label,
             len(table_names),
         )
+
+
+def _column_type_for_backend(logical_type: str) -> str:
+    """SQLite / MySQL 向けの簡易型マッピング"""
+    if "mysql" in database_url:
+        if logical_type == "INTEGER":
+            return "INT NULL"
+        return f"{logical_type} NULL"
+    if logical_type == "INTEGER":
+        return "INTEGER"
+    return logical_type
+
+
+def _ensure_legacy_columns() -> None:
+    """既存 DB 向けに create_all で追加されない列を補う"""
+    column_migrations: dict[str, list[tuple[str, str]]] = {
+        "user_messages": [
+            ("image_url", "VARCHAR(512)"),
+            ("image_media_id", "INTEGER"),
+            ("file_url", "VARCHAR(512)"),
+            ("file_name", "VARCHAR(255)"),
+            ("file_media_id", "INTEGER"),
+        ],
+        "shop_messages": [
+            ("image_url", "VARCHAR(512)"),
+            ("image_media_id", "INTEGER"),
+            ("file_url", "VARCHAR(512)"),
+            ("file_name", "VARCHAR(255)"),
+            ("file_media_id", "INTEGER"),
+        ],
+        "social_gifts": [
+            ("product_image_url", "VARCHAR(512)"),
+            ("postal_code", "VARCHAR(16)"),
+        ],
+        "creator_posts": [
+            ("tags", "TEXT"),
+            ("theme", "VARCHAR(80)"),
+            ("product_id", "INTEGER"),
+            ("rating", "INTEGER"),
+        ],
+    }
+
+    try:
+        with engine.begin() as conn:
+            existing_tables = set(inspect(conn).get_table_names())
+            for table_name, columns in column_migrations.items():
+                if table_name not in existing_tables:
+                    continue
+                existing_cols = {c["name"] for c in inspect(conn).get_columns(table_name)}
+                for col_name, col_type in columns:
+                    if col_name in existing_cols:
+                        continue
+                    sql_type = _column_type_for_backend(col_type)
+                    conn.execute(
+                        text(f"ALTER TABLE {table_name} ADD COLUMN {col_name} {sql_type}")
+                    )
+                    logger.info("Added column %s.%s (%s)", table_name, col_name, sql_type)
+    except Exception:
+        logger.exception("Failed to apply legacy column migrations")
 
 
 def check_database_connection() -> bool:

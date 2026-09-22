@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 
 
@@ -7,7 +7,6 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 import {
-
   useCallback,
 
   useEffect,
@@ -20,9 +19,10 @@ import {
 
 } from "react";
 
+import { BackButton } from "./BackButton";
 import { useNavVisibility } from "./NavVisibilityContext";
 
-import { isScrollContentNavRoute } from "./nav-routes";
+import { isMainTabRoute, isScrollContentNavRoute } from "./nav-routes";
 
 import { SiteFooter } from "./SiteFooter";
 
@@ -47,6 +47,12 @@ interface PageShellProps {
   layout?: "default" | "chat";
 
   hideHeader?: boolean;
+
+  /** hideHeader 時に左上の戻るボタンを表示（商品詳細など独自配置時は false） */
+  overlayBack?: boolean;
+
+  /** スクロール領域のページ余白を外す（商品詳細の全画面画像など） */
+  flush?: boolean;
 
 }
 
@@ -76,6 +82,10 @@ export function PageShell({
 
   hideHeader = false,
 
+  overlayBack = true,
+
+  flush = false,
+
 }: PageShellProps) {
 
   const pathname = usePathname();
@@ -89,6 +99,8 @@ export function PageShell({
   const autoHide = isScrollContentNavRoute(pathname) && !isChat;
 
   const isTab = variant === "tab" || isChat;
+
+  const showBack = !isMainTabRoute(pathname);
 
 
 
@@ -144,10 +156,14 @@ export function PageShell({
 
   return (
 
-    <div className="flex h-full min-h-0 flex-col bg-zinc-950">
+    <div className="relative flex h-full min-h-0 flex-col bg-transparent">
+
+      {hideHeader && showBack && overlayBack && (
+        <BackButton variant="overlay" fallbackHref={backHref} />
+      )}
 
       {!hideHeader && (
-      <header className="sticky top-0 z-20 shrink-0 border-b border-white/15 bg-zinc-950/95 backdrop-blur-md">
+      <header className="liquid-glass-bar sticky top-0 z-20 shrink-0">
 
         <div
 
@@ -159,21 +175,13 @@ export function PageShell({
 
         >
 
-          <Link
+          {showBack ? (
+            <BackButton fallbackHref={backHref} />
+          ) : (
+            <span className="h-10 w-10 shrink-0" aria-hidden />
+          )}
 
-            href={backHref}
-
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/5 text-lg text-zinc-300 transition hover:bg-white/10"
-
-            aria-label="戻る"
-
-          >
-
-            ←
-
-          </Link>
-
-          <div className="min-w-0 flex-1">
+          <div className="min-w-0 flex-1 pr-2">
 
             <p className="text-[10px] font-medium tracking-[0.25em] text-[#C9A962] uppercase">
 
@@ -183,7 +191,7 @@ export function PageShell({
 
             {subtitle && (
 
-              <h1 className="truncate text-lg font-bold leading-snug text-zinc-50">
+              <h1 className="truncate text-lg font-bold leading-snug text-zinc-900">
 
                 {subtitle}
 
@@ -195,27 +203,7 @@ export function PageShell({
 
           {isTab ? (
 
-            <Link
-
-              href="/search"
-
-              prefetch={false}
-
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/5 text-zinc-300 transition hover:bg-white/10"
-
-              aria-label="検索"
-
-            >
-
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-
-                <circle cx="11" cy="11" r="7" />
-
-                <path d="M20 20L16 16" />
-
-              </svg>
-
-            </Link>
+            <span className="h-10 w-10 shrink-0" aria-hidden />
 
           ) : (
 
@@ -223,7 +211,7 @@ export function PageShell({
 
               href="/"
 
-              className="shrink-0 text-xs font-bold tracking-[0.2em] text-zinc-200"
+              className="shrink-0 text-xs font-bold tracking-[0.2em] text-zinc-700"
 
             >
 
@@ -252,17 +240,17 @@ export function PageShell({
 
         <div
 
-          className="app-scroll min-h-0 flex-1 overflow-y-auto overscroll-y-contain"
+          className={`app-scroll min-h-0 flex-1 overflow-y-auto overscroll-y-contain${flush ? " app-scroll--flush" : ""}`}
 
           onScroll={handleScroll}
 
         >
 
-          <div className="app-scroll-inner">{children}</div>
+          <div className={`app-scroll-inner${flush ? " min-h-full" : ""}`}>{children}</div>
 
           {showFooter && (
 
-            <div className="mt-10 border-t border-white/10 pt-8">
+            <div className="mt-10 pt-8">
 
               <SiteFooter />
 
@@ -278,7 +266,7 @@ export function PageShell({
 
       {stickyFooter && (
 
-        <div className="tab-sticky-footer relative z-50 shrink-0 border-t border-white/10 bg-zinc-950">
+        <div className="tab-sticky-footer liquid-glass-bar-bottom relative z-50 shrink-0">
 
           {stickyFooter}
 

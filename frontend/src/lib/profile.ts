@@ -4,6 +4,7 @@ import type { FeedProductList } from "@/types/feed";
 
 export interface UserProfileStats {
   listing_count: number;
+  post_count: number;
   follower_count: number;
   following_count: number;
 }
@@ -82,10 +83,17 @@ export async function fetchMyListings(): Promise<FeedProductList> {
   const token = getToken();
   if (!token) throw new Error("ログインが必要です");
 
-  const res = await fetch(apiUrl("/api/users/me/listings?limit=60"), {
-    headers: { Accept: "application/json", Authorization: `Bearer ${token}` },
-    cache: "no-store",
-  });
+  let res: Response;
+  try {
+    res = await fetch(apiUrl("/api/users/me/listings?limit=60"), {
+      headers: { Accept: "application/json", Authorization: `Bearer ${token}` },
+      cache: "no-store",
+    });
+  } catch {
+    throw new Error(
+      "APIサーバーに接続できません。バックエンド（:3001）の起動を確認してください。"
+    );
+  }
   if (!res.ok) await parseError(res, "出品一覧の取得に失敗しました");
   return res.json() as Promise<FeedProductList>;
 }

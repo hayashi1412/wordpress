@@ -5,6 +5,7 @@ export interface Product {
   short_description?: string | null;
   description: string | null;
   price: number;
+  shipping_fee?: number;
   sku?: string | null;
   categories?: string | null;
   tags?: string | null;

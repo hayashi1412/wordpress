@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -148,7 +148,7 @@ export function ProfileEditClient() {
           <p className="text-sm text-zinc-400">ログインが必要です</p>
           <Link
             href="/account"
-            className="mt-4 inline-block rounded-full border border-white/15 px-5 py-2.5 text-sm text-zinc-200"
+            className="mt-4 inline-block rounded-full border border-zinc-200 px-5 py-2.5 text-sm text-zinc-700"
           >
             マイページへ
           </Link>
@@ -181,7 +181,7 @@ export function ProfileEditClient() {
           <p className="py-12 text-center text-sm text-zinc-500">読み込み中…</p>
         ) : (
           <div className="space-y-6">
-            <section className="flex flex-col items-center rounded-2xl border border-white/10 bg-white/[0.03] px-5 py-6">
+            <section className="flex flex-col items-center rounded-2xl border border-zinc-200 bg-white/[0.03] px-5 py-6">
               <input
                 ref={fileInputRef}
                 type="file"
@@ -197,7 +197,7 @@ export function ProfileEditClient() {
                 className="profile-avatar-ring relative rounded-full p-[3px] disabled:opacity-70"
                 aria-label="プロフィール画像を変更"
               >
-                <div className="flex h-24 w-24 items-center justify-center overflow-hidden rounded-full bg-zinc-950 text-2xl font-semibold text-[#E8D5A3]">
+                <div className="flex h-24 w-24 items-center justify-center overflow-hidden rounded-full bg-white text-2xl font-semibold text-[#A88632]">
                   {avatarUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={avatarUrl} alt="" className="h-full w-full object-cover" />
@@ -217,7 +217,7 @@ export function ProfileEditClient() {
               )}
             </section>
 
-            <section className="space-y-4 rounded-2xl border border-white/10 bg-white/[0.03] p-5">
+            <section className="space-y-4 rounded-2xl border border-zinc-200 bg-white/[0.03] p-5">
               <h2 className="text-xs font-semibold tracking-wide text-[#C9A962] uppercase">
                 基本情報
               </h2>
@@ -231,26 +231,26 @@ export function ProfileEditClient() {
                   onChange={(e) => setDisplayName(e.target.value)}
                   maxLength={128}
                   placeholder="あなたの名前"
-                  className="w-full rounded-xl border border-white/15 bg-zinc-900 px-3 py-3 text-sm text-zinc-100 outline-none focus:border-[#C9A962]/40"
+                  className="w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-3 text-sm text-zinc-900 outline-none focus:border-[#C9A962]/40"
                 />
               </div>
               <div>
                 <label className="mb-1.5 block text-xs text-zinc-500">ユーザー名</label>
-                <p className="rounded-xl border border-white/10 bg-zinc-900/60 px-3 py-3 text-sm text-zinc-500">
+                <p className="rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-3 text-sm text-zinc-500">
                   @{username}
                 </p>
-                <p className="mt-1 text-[11px] text-zinc-600">ユーザー名は変更できません</p>
+                <p className="mt-1 text-[11px] text-zinc-500">ユーザー名は変更できません</p>
               </div>
             </section>
 
-            <section className="space-y-3 rounded-2xl border border-white/10 bg-white/[0.03] p-5">
+            <section className="space-y-3 rounded-2xl border border-zinc-200 bg-white/[0.03] p-5">
               <div className="flex items-center justify-between">
                 <h2 className="text-xs font-semibold tracking-wide text-[#C9A962] uppercase">
                   自己紹介
                 </h2>
                 <span
                   className={`text-[11px] tabular-nums ${
-                    bioCount > BIO_MAX ? "text-rose-400" : "text-zinc-600"
+                    bioCount > BIO_MAX ? "text-rose-400" : "text-zinc-500"
                   }`}
                 >
                   {bioCount}/{BIO_MAX}
@@ -261,29 +261,29 @@ export function ProfileEditClient() {
                 onChange={(e) => setBio(e.target.value.slice(0, BIO_MAX))}
                 rows={5}
                 placeholder="あなたやお店のことを自由に書いてみましょう"
-                className="w-full resize-none rounded-xl border border-white/15 bg-zinc-900 px-3 py-3 text-sm leading-relaxed text-zinc-100 outline-none focus:border-[#C9A962]/40"
+                className="w-full resize-none rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-3 text-sm leading-relaxed text-zinc-900 outline-none focus:border-[#C9A962]/40"
               />
             </section>
 
-            <section className="space-y-3 rounded-2xl border border-white/10 bg-white/[0.03] p-5">
+            <section className="space-y-3 rounded-2xl border border-zinc-200 bg-white/[0.03] p-5">
               <h2 className="text-xs font-semibold tracking-wide text-[#C9A962] uppercase">
                 アカウント
               </h2>
               <div>
                 <label className="mb-1.5 block text-xs text-zinc-500">メールアドレス</label>
-                <p className="rounded-xl border border-white/10 bg-zinc-900/60 px-3 py-3 text-sm text-zinc-500">
+                <p className="rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-3 text-sm text-zinc-500">
                   {email || "—"}
                 </p>
               </div>
             </section>
 
-            <section className="rounded-2xl border border-dashed border-white/15 p-5">
+            <section className="rounded-2xl border border-dashed border-zinc-200 p-5">
               <p className="mb-3 text-xs font-semibold tracking-wide text-zinc-500 uppercase">
                 プレビュー
               </p>
               <div className="flex items-start gap-3">
                 <div className="profile-avatar-ring shrink-0 rounded-full p-[2px]">
-                  <div className="flex h-12 w-12 items-center justify-center overflow-hidden rounded-full bg-zinc-950 text-sm font-semibold text-[#E8D5A3]">
+                  <div className="flex h-12 w-12 items-center justify-center overflow-hidden rounded-full bg-white text-sm font-semibold text-[#A88632]">
                     {avatarUrl ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img src={avatarUrl} alt="" className="h-full w-full object-cover" />
@@ -293,7 +293,7 @@ export function ProfileEditClient() {
                   </div>
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="truncate font-semibold text-zinc-100">
+                  <p className="truncate font-semibold text-zinc-900">
                     {displayName.trim() || "表示名"}
                   </p>
                   <p className="truncate text-sm text-[#C9A962]/90">@{username}</p>
@@ -302,7 +302,7 @@ export function ProfileEditClient() {
                       {bio.trim()}
                     </p>
                   ) : (
-                    <p className="mt-2 text-sm text-zinc-600">自己紹介が未設定です</p>
+                    <p className="mt-2 text-sm text-zinc-500">自己紹介が未設定です</p>
                   )}
                 </div>
               </div>

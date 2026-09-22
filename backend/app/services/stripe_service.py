@@ -49,6 +49,7 @@ def create_checkout_session(
     product_id: int,
     product_name: str,
     unit_amount_yen: int,
+    shipping_fee_yen: int = 0,
     quantity: int,
     success_url: str,
     cancel_url: str,
@@ -67,29 +68,44 @@ def create_checkout_session(
 
     currency = settings.STRIPE_CURRENCY.lower()
     logger.info(
-        "Creating Stripe Checkout: product_id=%s qty=%s amount=%s %s",
+        "Creating Stripe Checkout: product_id=%s qty=%s amount=%s shipping=%s %s",
         product_id,
         quantity,
         unit_amount_yen,
+        shipping_fee_yen,
         currency,
     )
+
+    line_items: list[dict] = [
+        {
+            "price_data": {
+                "currency": currency,
+                "unit_amount": unit_amount_yen,
+                "product_data": {"name": product_name},
+            },
+            "quantity": quantity,
+        }
+    ]
+    if shipping_fee_yen > 0:
+        line_items.append(
+            {
+                "price_data": {
+                    "currency": currency,
+                    "unit_amount": shipping_fee_yen,
+                    "product_data": {"name": "送料"},
+                },
+                "quantity": 1,
+            }
+        )
 
     try:
         session = stripe.checkout.Session.create(
             mode="payment",
-            line_items=[
-                {
-                    "price_data": {
-                        "currency": currency,
-                        "unit_amount": unit_amount_yen,
-                        "product_data": {"name": product_name},
-                    },
-                    "quantity": quantity,
-                }
-            ],
+            line_items=line_items,
             metadata={
                 "woocommerce_product_id": str(product_id),
                 "quantity": str(quantity),
+                "shipping_fee_yen": str(shipping_fee_yen),
             },
             success_url=success_url,
             cancel_url=cancel_url,

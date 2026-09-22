@@ -5,6 +5,9 @@ export interface UserMessage {
   id: number;
   sender_user_id: number;
   body: string;
+  image_url?: string | null;
+  file_url?: string | null;
+  file_name?: string | null;
   created_at: string;
   is_mine: boolean;
 }
@@ -62,3 +65,30 @@ export async function sendUserMessage(
   if (!res.ok) await parseError(res);
   return res.json() as Promise<UserMessage>;
 }
+
+export async function sendUserMessageWithAttachment(
+  peerUserId: number,
+  body: string,
+  file?: File | null
+): Promise<UserMessage> {
+  const token = getToken();
+  if (!token) throw new Error("ログインが必要です");
+
+  const formData = new FormData();
+  formData.append("body", body.trim());
+  if (file) formData.append("file", file);
+
+  const res = await fetch(
+    apiUrl(`/api/user-messages/${encodeURIComponent(String(peerUserId))}/media`),
+    {
+      method: "POST",
+      headers: { Accept: "application/json", Authorization: `Bearer ${token}` },
+      body: formData,
+    }
+  );
+  if (!res.ok) await parseError(res);
+  return res.json() as Promise<UserMessage>;
+}
+
+/** @deprecated sendUserMessageWithAttachment を使用 */
+export const sendUserMessageWithImage = sendUserMessageWithAttachment;

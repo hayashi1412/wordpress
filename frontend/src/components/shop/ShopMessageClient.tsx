@@ -5,16 +5,26 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { PageShell } from "@/components/layout/PageShell";
 import { useNavVisibility } from "@/components/layout/NavVisibilityContext";
+import {
+  MessageAttachButton,
+  MessageAttachmentBubble,
+  MessageAttachmentPreview,
+  isImageAttachmentFile,
+} from "@/components/messages/MessageAttachments";
+import { EVE_LABEL, EVE_USERNAME } from "@/lib/eve";
+import { usePollWhenVisible } from "@/hooks/usePollWhenVisible";
 import { getToken } from "@/lib/auth";
 import {
   fetchShopDmThread,
   sendShopDmMessage,
+  sendShopDmMessageWithAttachment,
   type ShopDmMessage,
 } from "@/lib/shop-dm";
 
 interface ShopMessageClientProps {
   shopId: number;
   buyerUserId?: number;
+  userNicename?: string;
 }
 
 function formatTime(iso: string): string {
@@ -28,18 +38,23 @@ function formatTime(iso: string): string {
   });
 }
 
-export function ShopMessageClient({ shopId, buyerUserId }: ShopMessageClientProps) {
+export function ShopMessageClient({ shopId, buyerUserId, userNicename }: ShopMessageClientProps) {
+  const shopPath = userNicename ? `/shop/${userNicename}` : `/shop/${shopId}`;
   const { setHidden } = useNavVisibility();
   const [hasToken, setHasToken] = useState<boolean | null>(null);
   const [shopName, setShopName] = useState("");
   const [messages, setMessages] = useState<ShopDmMessage[]>([]);
   const [input, setInput] = useState("");
+  const [attachmentFile, setAttachmentFile] = useState<File | null>(null);
+  const [attachmentPreview, setAttachmentPreview] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const messagesRef = useRef<HTMLDivElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const canSend = input.trim().length > 0 && !sending && !loading;
+  const canSend =
+    (input.trim().length > 0 || attachmentFile !== null) && !sending && !loading;
 
   const scrollToBottom = useCallback(() => {
     const el = messagesRef.current;
@@ -47,33 +62,58 @@ export function ShopMessageClient({ shopId, buyerUserId }: ShopMessageClientProp
     el.scrollTop = el.scrollHeight;
   }, []);
 
-  const loadThread = useCallback(async () => {
+  const loadThread = useCallback(async (options?: { silent?: boolean }) => {
     if (!getToken()) {
       setHasToken(false);
       setLoading(false);
       return;
     }
     setHasToken(true);
-    setLoading(true);
+    if (!options?.silent) {
+      setLoading(true);
+    }
     setError(null);
     try {
       const thread = await fetchShopDmThread(shopId, buyerUserId);
       setShopName(thread.shop_name);
-      setMessages(thread.messages);
+      setMessages((prev) => {
+        const next = thread.messages;
+        if (
+          prev.length === next.length &&
+          prev.every((m, i) => m.id === next[i]?.id)
+        ) {
+          return prev;
+        }
+        return next;
+      });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "メッセージを読み込めませんでした");
+      if (!options?.silent) {
+        setError(err instanceof Error ? err.message : "メッセージを読み込めませんでした");
+      }
     } finally {
-      setLoading(false);
+      if (!options?.silent) {
+        setLoading(false);
+      }
     }
   }, [shopId, buyerUserId]);
+
+  const pollThread = useCallback(() => loadThread({ silent: true }), [loadThread]);
 
   useEffect(() => {
     void loadThread();
   }, [loadThread]);
 
+  usePollWhenVisible(pollThread, 8000, hasToken === true);
+
   useEffect(() => {
     scrollToBottom();
   }, [messages, scrollToBottom]);
+
+  useEffect(() => {
+    return () => {
+      if (attachmentPreview) URL.revokeObjectURL(attachmentPreview);
+    };
+  }, [attachmentPreview]);
 
   useEffect(() => {
     return () => {
@@ -95,67 +135,121 @@ export function ShopMessageClient({ shopId, buyerUserId }: ShopMessageClientProp
     [setHidden]
   );
 
+  const clearAttachment = useCallback(() => {
+    if (attachmentPreview) URL.revokeObjectURL(attachmentPreview);
+    setAttachmentFile(null);
+    setAttachmentPreview(null);
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  }, [attachmentPreview]);
+
+  const handleFilePick = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    clearAttachment();
+    setAttachmentFile(file);
+    if (isImageAttachmentFile(file)) {
+      setAttachmentPreview(URL.createObjectURL(file));
+    }
+  };
+
   const handleSend = useCallback(async () => {
     const text = input.trim();
-    if (!text || sending || loading) return;
+    if ((!text && !attachmentFile) || sending || loading) return;
 
     setInput("");
+    const fileToSend = attachmentFile;
+    clearAttachment();
     setSending(true);
     setError(null);
     try {
-      const sent = await sendShopDmMessage(shopId, text, buyerUserId);
+      const sent = fileToSend
+        ? await sendShopDmMessageWithAttachment(shopId, text, fileToSend, buyerUserId)
+        : await sendShopDmMessage(shopId, text, buyerUserId);
       setMessages((prev) => [...prev, sent]);
       scrollToBottom();
     } catch (err) {
       setInput(text);
+      if (fileToSend) {
+        setAttachmentFile(fileToSend);
+        if (isImageAttachmentFile(fileToSend)) {
+          setAttachmentPreview(URL.createObjectURL(fileToSend));
+        }
+      }
       setError(err instanceof Error ? err.message : "送信に失敗しました");
     } finally {
       setSending(false);
     }
-  }, [buyerUserId, input, loading, scrollToBottom, sending, shopId]);
+  }, [
+    attachmentFile,
+    buyerUserId,
+    clearAttachment,
+    input,
+    loading,
+    scrollToBottom,
+    sending,
+    shopId,
+  ]);
 
   const composer = (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        void handleSend();
-      }}
-      className="flex gap-2"
-    >
-      <input
-        type="text"
-        name="message"
-        value={input}
-        onChange={(e) => setInput(e.target.value)}
-        onFocus={() => setKeyboardOpen(true)}
-        onBlur={() => window.setTimeout(() => setKeyboardOpen(false), 200)}
-        enterKeyHint="send"
-        autoComplete="off"
-        autoCorrect="off"
-        placeholder="メッセージを入力…"
-        disabled={loading || hasToken === false}
-        className="min-w-0 flex-1 rounded-full border border-white/20 bg-zinc-800 px-4 py-3 text-base text-zinc-100 outline-none focus:border-[#C9A962]/60 disabled:opacity-50"
-      />
-      <button
-        type="submit"
-        disabled={!canSend}
-        aria-label="送信"
-        className={
-          canSend
-            ? "shrink-0 rounded-full border border-[#C9A962] bg-[#C9A962] px-5 py-3 text-sm font-bold text-zinc-950 active:scale-95"
-            : "shrink-0 rounded-full border border-white/20 bg-zinc-700 px-5 py-3 text-sm font-semibold text-zinc-400"
-        }
+    <div className="space-y-2">
+      {attachmentFile ? (
+        <MessageAttachmentPreview
+          file={attachmentFile}
+          previewUrl={attachmentPreview}
+          onClear={clearAttachment}
+        />
+      ) : null}
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void handleSend();
+        }}
+        className="flex gap-2"
       >
-        送信
-      </button>
-    </form>
+        <MessageAttachButton
+          inputRef={fileInputRef}
+          onChange={handleFilePick}
+          disabled={loading || hasToken === false || sending}
+        />
+        <input
+          type="text"
+          name="message"
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          onFocus={() => setKeyboardOpen(true)}
+          onBlur={() => window.setTimeout(() => setKeyboardOpen(false), 200)}
+          enterKeyHint="send"
+          autoComplete="off"
+          autoCorrect="off"
+          placeholder="メッセージを入力…"
+          disabled={loading || hasToken === false}
+          className="min-w-0 flex-1 rounded-full border border-zinc-200 bg-zinc-800 px-4 py-3 text-base text-zinc-900 outline-none focus:border-[#C9A962]/60 disabled:opacity-50"
+        />
+        <button
+          type="submit"
+          disabled={!canSend}
+          aria-label="送信"
+          className={
+            canSend
+              ? "shrink-0 rounded-full border border-[#C9A962] bg-[#C9A962] px-5 py-3 text-sm font-bold text-zinc-950 active:scale-95"
+              : "shrink-0 rounded-full border border-zinc-200 bg-zinc-700 px-5 py-3 text-sm font-semibold text-zinc-400"
+          }
+        >
+          送信
+        </button>
+      </form>
+    </div>
   );
+
+  const isEveChat =
+    userNicename?.toLowerCase() === EVE_USERNAME ||
+    shopName.toLowerCase() === "eve";
 
   if (hasToken === false) {
     return (
       <PageShell
         title="メッセージ"
-        backHref={`/shop/${shopId}`}
+        backHref={shopPath}
         variant="tab"
         layout="default"
       >
@@ -163,7 +257,7 @@ export function ShopMessageClient({ shopId, buyerUserId }: ShopMessageClientProp
           <p className="text-sm text-zinc-400">メッセージを送るにはログインが必要です</p>
           <Link
             href="/account"
-            className="rounded-full border border-[#C9A962]/45 bg-[#C9A962]/20 px-6 py-2.5 text-sm font-semibold text-[#E8D5A3]"
+            className="rounded-full border border-[#C9A962]/45 bg-[#C9A962]/20 px-6 py-2.5 text-sm font-semibold text-[#A88632]"
           >
             ログイン
           </Link>
@@ -174,9 +268,9 @@ export function ShopMessageClient({ shopId, buyerUserId }: ShopMessageClientProp
 
   return (
     <PageShell
-      title={shopName || "メッセージ"}
-      subtitle="ショップへの問い合わせ"
-      backHref={`/shop/${shopId}`}
+      title={isEveChat ? EVE_LABEL : shopName || "メッセージ"}
+      subtitle={isEveChat ? `@${EVE_USERNAME}` : "ショップへの問い合わせ"}
+      backHref={isEveChat ? "/account" : shopPath}
       variant="tab"
       layout="chat"
       stickyFooter={composer}
@@ -190,7 +284,7 @@ export function ShopMessageClient({ shopId, buyerUserId }: ShopMessageClientProp
 
         <div
           ref={messagesRef}
-          className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-y-contain rounded-2xl border border-white/10 bg-zinc-900/50 p-4"
+          className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-y-contain rounded-2xl border border-zinc-200 bg-zinc-50 p-4"
         >
           {loading ? (
             <p className="py-8 text-center text-sm text-zinc-500">読み込み中…</p>
@@ -207,14 +301,15 @@ export function ShopMessageClient({ shopId, buyerUserId }: ShopMessageClientProp
                 <div
                   className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed ${
                     msg.is_mine
-                      ? "bg-[#C9A962]/25 text-zinc-100"
-                      : "border border-white/10 bg-zinc-800/80 text-zinc-300"
+                      ? "bg-[#C9A962]/25 text-zinc-900"
+                      : "border border-zinc-200 bg-zinc-800/80 text-zinc-500"
                   }`}
                 >
                   <span className="mb-1 block text-[10px] text-zinc-500">
                     {formatTime(msg.created_at)}
                   </span>
-                  {msg.body}
+                  <MessageAttachmentBubble message={msg} />
+                  {msg.body ? <span>{msg.body}</span> : null}
                 </div>
               </div>
             ))

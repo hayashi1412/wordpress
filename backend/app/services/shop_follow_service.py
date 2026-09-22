@@ -7,26 +7,15 @@ from sqlalchemy.orm import Session
 
 from app.models.shop_follow import ShopFollow
 from app.schemas.shop_follow import ShopFollowStatus
+from app.services import user_follow_service
 
 
 def _follower_count(db: Session, shop_id: int) -> int:
-    return (
-        db.query(ShopFollow)
-        .filter(ShopFollow.shop_id == shop_id)
-        .count()
-    )
+    return user_follow_service._follower_count(db, shop_id)
 
 
 def _is_following(db: Session, shop_id: int, follower_user_id: int) -> bool:
-    return (
-        db.query(ShopFollow)
-        .filter(
-            ShopFollow.shop_id == shop_id,
-            ShopFollow.follower_user_id == follower_user_id,
-        )
-        .first()
-        is not None
-    )
+    return user_follow_service._is_following(db, follower_user_id, shop_id)
 
 
 def get_follow_status(
@@ -70,6 +59,8 @@ def follow_shop(db: Session, shop_id: int, follower_user_id: int) -> ShopFollowS
         db.add(ShopFollow(follower_user_id=follower_user_id, shop_id=shop_id))
         db.commit()
 
+    user_follow_service.follow_user(db, follower_user_id, shop_id)
+
     return get_follow_status(db, shop_id, follower_user_id)
 
 
@@ -85,5 +76,7 @@ def unfollow_shop(db: Session, shop_id: int, follower_user_id: int) -> ShopFollo
     if row:
         db.delete(row)
         db.commit()
+
+    user_follow_service.unfollow_user(db, follower_user_id, shop_id)
 
     return get_follow_status(db, shop_id, follower_user_id)

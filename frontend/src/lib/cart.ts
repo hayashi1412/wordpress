@@ -53,6 +53,7 @@ function feedToProduct(product: FeedProduct): Product {
     title: product.name,
     description: product.description,
     price: product.price,
+    shipping_fee: product.shipping_fee ?? 0,
     in_stock: product.in_stock !== false,
     video_url: product.video_url,
     thumbnail_url: product.image_url ?? product.video_url,
@@ -71,7 +72,10 @@ function toCartItem(row: StoredCartItem): CartItem {
 function buildCart(items: StoredCartItem[]): Cart {
   const cartItems = items.map(toCartItem);
   const total_amount = cartItems.reduce(
-    (sum, item) => sum + item.product.price * item.quantity,
+    (sum, item) =>
+      sum +
+      item.product.price * item.quantity +
+      (item.product.shipping_fee && item.product.shipping_fee > 0 ? item.product.shipping_fee : 0),
     0
   );
   const item_count = cartItems.reduce((sum, item) => sum + item.quantity, 0);

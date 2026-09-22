@@ -3,7 +3,7 @@
 const DEFAULT_ORIGIN = "http://127.0.0.1:3001";
 
 export const PRODUCTS_CACHE_SECONDS = Number(
-  process.env.PRODUCTS_REVALIDATE_SECONDS ?? 60
+  process.env.PRODUCTS_REVALIDATE_SECONDS ?? 300
 );
 
 export function backendOrigin(): string {

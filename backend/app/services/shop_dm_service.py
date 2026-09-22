@@ -206,6 +206,12 @@ def get_thread(
 
                 body=m.body,
 
+                image_url=m.image_url,
+
+                file_url=m.file_url,
+
+                file_name=m.file_name,
+
                 created_at=m.created_at,
 
                 is_mine=m.sender_user_id == viewer_user_id,
@@ -234,19 +240,31 @@ def send_message(
 
     buyer_user_id: int | None = None,
 
+    *,
+
+    image_url: str | None = None,
+
+    image_media_id: int | None = None,
+
+    file_url: str | None = None,
+
+    file_name: str | None = None,
+
+    file_media_id: int | None = None,
+
 ) -> ShopDmMessage:
 
     thread = get_thread(db, shop_id, viewer_user_id, buyer_user_id)
 
     body = payload.body.strip()
 
-    if not body:
+    if not body and not image_url and not file_url:
 
         raise HTTPException(
 
             status_code=status.HTTP_400_BAD_REQUEST,
 
-            detail="メッセージを入力してください",
+            detail="メッセージまたはファイルを入力してください",
 
         )
 
@@ -265,6 +283,16 @@ def send_message(
         sender_user_id=viewer_user_id,
 
         body=body,
+
+        image_url=image_url,
+
+        image_media_id=image_media_id,
+
+        file_url=file_url,
+
+        file_name=file_name,
+
+        file_media_id=file_media_id,
 
     )
 
@@ -289,12 +317,19 @@ def send_message(
     )
     from app.services import notification_service
 
+    if body:
+        preview = body[:120]
+    elif image_url:
+        preview = "画像を送信しました"
+    else:
+        preview = f"ファイルを送信しました: {(file_name or '添付')[:80]}"
+
     notification_service.create_notification(
         db,
         user_id=recipient_id,
         type="shop_message",
         title="ショップからメッセージ" if viewer_user_id == shop_id else "購入者からメッセージ",
-        body=body[:120],
+        body=preview,
         payload={"shop_id": shop_id, "buyer_user_id": thread.buyer_user_id},
     )
 
@@ -305,6 +340,12 @@ def send_message(
         sender_user_id=message.sender_user_id,
 
         body=message.body,
+
+        image_url=message.image_url,
+
+        file_url=message.file_url,
+
+        file_name=message.file_name,
 
         created_at=message.created_at,
 

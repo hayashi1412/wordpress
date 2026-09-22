@@ -5,7 +5,11 @@ import { useEffect, useState } from "react";
 import { ProductInteractionControls } from "@/components/interactions/ProductInteractionControls";
 import { ShopLogo } from "@/components/shop/ShopLogo";
 import { addToCart } from "@/lib/cart";
-import { getShop } from "@/lib/products";
+import {
+  fetchShopCached,
+  getCachedShopLogo,
+  primeShopFromProduct,
+} from "@/lib/shop-cache";
 import type { FeedProduct } from "@/types/feed";
 
 interface ActionRailProps {
@@ -13,122 +17,97 @@ interface ActionRailProps {
   isActive?: boolean;
 }
 
-const shopLogoCache = new Map<number, string | null>();
-
-function ShopRailAvatar({ product }: { product: FeedProduct }) {
+function ShopRailAvatar({ product, isActive }: { product: FeedProduct; isActive: boolean }) {
   const shopId = product.shop_id ?? 1;
   const shopName = product.shop_name?.trim() || `Shop #${shopId}`;
-  const initialLogo = product.shop_logo_url ?? shopLogoCache.get(shopId) ?? null;
+
+  primeShopFromProduct(shopId, product.shop_name, product.shop_logo_url);
+
+  const initialLogo = product.shop_logo_url ?? getCachedShopLogo(shopId) ?? null;
   const [logoUrl, setLogoUrl] = useState<string | null>(initialLogo);
 
   useEffect(() => {
     const fromProduct = product.shop_logo_url?.trim();
     if (fromProduct) {
-      shopLogoCache.set(shopId, fromProduct);
       setLogoUrl(fromProduct);
       return;
     }
-    if (shopLogoCache.has(shopId)) {
-      setLogoUrl(shopLogoCache.get(shopId) ?? null);
+    const cached = getCachedShopLogo(shopId);
+    if (cached !== undefined) {
+      setLogoUrl(cached);
       return;
     }
+    if (!isActive) return;
     let alive = true;
-    getShop(shopId)
+    fetchShopCached(shopId)
       .then((shop) => {
         const url = shop.image_url?.trim() || null;
-        shopLogoCache.set(shopId, url);
         if (alive) setLogoUrl(url);
       })
       .catch(() => {
-        shopLogoCache.set(shopId, null);
+        if (alive) setLogoUrl(null);
       });
     return () => {
       alive = false;
     };
-  }, [product.shop_logo_url, shopId]);
+  }, [product.shop_logo_url, shopId, isActive]);
 
   return (
     <Link
       href={`/shop/${shopId}`}
       prefetch={false}
-      className="pointer-events-auto flex h-14 w-14 items-center justify-center overflow-hidden rounded-full border-2 border-[#C9A962]/50 bg-zinc-950/80 shadow-xl shadow-black/40 backdrop-blur-md transition-all duration-300 hover:scale-110 hover:border-[#C9A962]/80 active:scale-95"
+      className="pointer-events-auto flex h-14 w-14 items-center justify-center overflow-hidden rounded-full liquid-glass-accent p-0.5 transition-all duration-300 hover:scale-110 active:scale-95"
       aria-label={`${shopName}のショップを見る`}
       onClick={(e) => e.stopPropagation()}
     >
-      <ShopLogo
-        imageUrl={logoUrl}
-        className="h-full w-full"
-        size="sm"
-      />
+      <span className="block h-full w-full overflow-hidden rounded-full bg-zinc-950/80">
+        <ShopLogo
+          imageUrl={logoUrl}
+          className="h-full w-full"
+          size="sm"
+        />
+      </span>
     </Link>
   );
 }
 
 
 function IconCart() {
-
   return (
-
-    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" className="text-zinc-100">
-
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" className="text-zinc-100">
       <path d="M6 6h15l-1.5 9h-12z" />
-
       <circle cx="9" cy="20" r="1.5" />
-
       <circle cx="18" cy="20" r="1.5" />
-
       <path d="M6 6L5 3H2" />
-
     </svg>
-
   );
-
 }
 
-
-
 function ActionButton({
-
   label,
-
   onClick,
-
   href,
-
   children,
-
+  showLabel = true,
 }: {
-
   label: string;
-
   onClick?: (e: React.MouseEvent) => void;
-
   href?: string;
-
   children: React.ReactNode;
-
+  showLabel?: boolean;
 }) {
-
   const className =
-
-    "pointer-events-auto flex h-14 w-14 flex-col items-center justify-center rounded-full border border-white/25 bg-white/10 text-zinc-100 shadow-xl shadow-black/40 backdrop-blur-md transition-all duration-300 hover:scale-110 hover:bg-white/20 active:scale-95";
-
-
+    "glass-button glass-button--feed pointer-events-auto flex h-11 w-11 flex-col items-center justify-center";
 
   const inner = (
-
     <>
-
       {children}
-
-      <span className="mt-1 text-[9px] font-semibold tracking-wide text-zinc-300">
-
-        {label}
-
-      </span>
-
+      {showLabel && (
+        <span className="mt-1 text-[9px] font-semibold tracking-wide text-zinc-300">
+          {label}
+        </span>
+      )}
     </>
-
   );
 
 
@@ -195,7 +174,7 @@ export function ActionRail({ product, isActive = true }: ActionRailProps) {
 
     <div
 
-      className={`feed-action-rail absolute right-4 z-30 flex flex-col items-center gap-5 transition-all duration-500 sm:right-6 ${
+      className={`feed-action-rail absolute right-3 z-30 flex flex-col items-center gap-3.5 transition-all duration-500 sm:right-4 ${
 
         isActive ? "opacity-100" : "pointer-events-none opacity-0"
 
@@ -203,23 +182,19 @@ export function ActionRail({ product, isActive = true }: ActionRailProps) {
 
     >
 
-      <ShopRailAvatar product={product} />
+      <ShopRailAvatar product={product} isActive={isActive} />
 
       <ProductInteractionControls
-
         productId={product.id}
-
         productName={product.name}
-
         variant="rail"
-
+        showShareCount={false}
+        enabled={isActive}
       />
 
-
-
       <ActionButton
-
         label="カート"
+        showLabel={false}
 
         onClick={async (e) => {
 
@@ -257,7 +232,7 @@ export function ActionRail({ product, isActive = true }: ActionRailProps) {
 
       {toast && (
 
-        <p className="pointer-events-none rounded-full border border-white/20 bg-black/60 px-3 py-1 text-[10px] text-zinc-100 backdrop-blur-md">
+        <p className="pointer-events-none rounded-full border border-zinc-200 bg-black/60 px-3 py-1 text-[10px] text-zinc-100 backdrop-blur-md">
 
           {toast}
 

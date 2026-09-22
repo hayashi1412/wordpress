@@ -1,8 +1,9 @@
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, Field
 
 
 class LoginRequest(BaseModel):
-    email: EmailStr
+    """メールアドレスまたは WordPress ユーザー名（user_nicename）"""
+    email: str = Field(min_length=1)
     password: str = Field(min_length=1)
 
 

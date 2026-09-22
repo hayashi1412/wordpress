@@ -10,7 +10,7 @@ from typing import Any
 import httpx
 from fastapi import HTTPException, status
 
-from app.services.feed_mapper import RawProduct, normalize_product_description
+from app.services.feed_mapper import RawProduct, normalize_product_description, pick_leaf_category_display
 from app.services.shop_mapper import extract_shop_id_from_meta, extract_shop_name_from_meta
 from app.utils.http_debug import log_http_response, parse_error_message
 from app.utils.unicode_debug import log_unicode_sample
@@ -18,6 +18,22 @@ from app.utils.unicode_debug import log_unicode_sample
 logger = logging.getLogger(__name__)
 
 _WC_CLIENTS: dict[tuple[str, str, str, bool, float], httpx.Client] = {}
+
+
+def create_woocommerce_client(
+    *,
+    timeout: float | None = None,
+) -> WooCommerceClient:
+    """settings から WooCommerceClient を生成する。"""
+    from app.core.config import settings
+
+    return WooCommerceClient(
+        settings.WOOCOMMERCE_URL,
+        settings.WOOCOMMERCE_CONSUMER_KEY,
+        settings.WOOCOMMERCE_CONSUMER_SECRET,
+        verify_ssl=settings.WOOCOMMERCE_VERIFY_SSL,
+        timeout=timeout if timeout is not None else settings.WOOCOMMERCE_TIMEOUT_SECONDS,
+    )
 
 
 def _shared_wc_client(
@@ -86,28 +102,6 @@ def _extract_video_url(data: dict) -> str | None:
     return None
 
 
-def _pick_leaf_category_name(categories: list[dict]) -> str | None:
-    """商品に紐づくカテゴリのうち、子（末端）カテゴリ名を返す"""
-    if not categories:
-        return None
-    parent_ids_in_product: set[int] = set()
-    for cat in categories:
-        parent = cat.get("parent")
-        if parent:
-            try:
-                parent_ids_in_product.add(int(parent))
-            except (TypeError, ValueError):
-                pass
-    leaves = [
-        cat
-        for cat in categories
-        if cat.get("id") is not None and int(cat["id"]) not in parent_ids_in_product
-    ]
-    if leaves:
-        return str(leaves[0]["name"]).strip()
-    return str(categories[0]["name"]).strip()
-
-
 def _wc_html_field(value: Any) -> str | None:
     if value is None:
         return None
@@ -118,21 +112,54 @@ def _wc_html_field(value: Any) -> str | None:
     return text or None
 
 
+SHIPPING_FEE_META_KEY = "_nevers_shipping_fee"
+
+
+def _parse_shipping_fee(meta_data: list[dict]) -> int:
+    raw = _meta_value(meta_data, SHIPPING_FEE_META_KEY)
+    if raw is None:
+        return 0
+    try:
+        return max(int(float(str(raw).replace(",", ""))), 0)
+    except (ValueError, TypeError):
+        return 0
+
+
 def _wc_product_to_raw(data: dict) -> RawProduct | None:
     if data.get("status") != "publish":
         return None
     if data.get("catalog_visibility") == "hidden":
         return None
 
+    return _wc_product_to_raw_core(data, is_published=True)
+
+
+def _wc_product_to_raw_listing(data: dict) -> RawProduct | None:
+    """マイページ出品一覧用（下書きを含む）"""
+    status = (data.get("status") or "").strip().lower()
+    if status in ("trash", "auto-draft"):
+        return None
+    return _wc_product_to_raw_core(data, is_published=(status == "publish"))
+
+
+def _wc_product_to_raw_core(data: dict, *, is_published: bool) -> RawProduct | None:
+    if not is_published and data.get("catalog_visibility") == "hidden":
+        return None
+
     price = _parse_price(data.get("price"))
     if price is None:
         price = _parse_price(data.get("sale_price")) or _parse_price(data.get("regular_price"))
-    if price is None or price <= 0:
+    if price is None:
+        price = 0
+    if is_published and price <= 0:
         return None
 
     name = unescape((data.get("name") or "").strip())
     if not name:
-        return None
+        if not is_published:
+            name = "無題の下書き"
+        else:
+            return None
 
     images = data.get("images") or []
     image_urls = [
@@ -144,10 +171,9 @@ def _wc_product_to_raw(data: dict) -> RawProduct | None:
 
     wc_categories = [c for c in data.get("categories") or [] if c.get("name")]
     categories = ", ".join(c["name"] for c in wc_categories)
-    primary_category = _pick_leaf_category_name(wc_categories)
+    primary_category = pick_leaf_category_display(wc_categories)
     tags = ", ".join(t["name"] for t in data.get("tags") or [] if t.get("name"))
 
-    # stock_status を優先（REST API の purchasable は変数商品等で false になりやすい）
     stock_status = (data.get("stock_status") or "instock").lower()
     in_stock = stock_status in ("instock", "onbackorder")
     meta = data.get("meta_data") or []
@@ -165,11 +191,14 @@ def _wc_product_to_raw(data: dict) -> RawProduct | None:
             author_id = None
     shop_id = extract_shop_id_from_meta(meta, post_author=author_id)
     shop_name = extract_shop_name_from_meta(meta, fallback_id=shop_id)
+    wc_status = (data.get("status") or "").strip().lower() or None
+    shipping_fee = _parse_shipping_fee(meta)
 
     return RawProduct(
         id=int(data["id"]),
         name=name,
         price=price,
+        shipping_fee=shipping_fee,
         shop_id=shop_id,
         shop_name=shop_name,
         description=normalize_product_description(_wc_html_field(data.get("description"))),
@@ -183,7 +212,8 @@ def _wc_product_to_raw(data: dict) -> RawProduct | None:
         primary_category=primary_category,
         tags=tags or None,
         in_stock=in_stock,
-        is_published=True,
+        is_published=is_published,
+        wc_status=wc_status,
     )
 
 
@@ -295,6 +325,65 @@ class WooCommerceClient:
         logger.info("WooCommerce: fetched %d products for vendor %s", len(items), vendor_id)
         return items
 
+    def fetch_my_listings_by_vendor(
+        self,
+        vendor_id: int,
+        *,
+        per_page: int = 100,
+        max_pages: int = 5,
+    ) -> list[RawProduct]:
+        """マイページ出品一覧用（下書きを含む）"""
+        if vendor_id <= 0:
+            return []
+
+        seen: set[int] = set()
+        items: list[RawProduct] = []
+        empty_streak = 0
+
+        for page in range(1, max_pages + 1):
+            rows, _ = self._get_products_page(
+                {
+                    "page": page,
+                    "per_page": per_page,
+                    "status": "any",
+                    "orderby": "date",
+                    "order": "desc",
+                }
+            )
+            if not rows:
+                break
+
+            page_added = 0
+            for row in rows:
+                if not isinstance(row, dict):
+                    continue
+                raw = _wc_product_to_raw_listing(row)
+                if not raw or raw.id in seen:
+                    continue
+                if raw.shop_id != vendor_id:
+                    continue
+                seen.add(raw.id)
+                items.append(raw)
+                page_added += 1
+
+            if page_added == 0:
+                empty_streak += 1
+                if empty_streak >= 2 and items:
+                    break
+            else:
+                empty_streak = 0
+
+            if len(rows) < per_page:
+                break
+
+        items.sort(key=lambda p: p.id, reverse=True)
+        logger.info(
+            "WooCommerce: fetched %d my-listing products for vendor %s",
+            len(items),
+            vendor_id,
+        )
+        return items
+
     def _post(self, path: str, payload: dict, *, log_label: str = "WooCommerce API") -> Any:
         url = f"{self.base_url}/wp-json/wc/v3{path}"
         logger.info("WooCommerce POST %s (%s)", url, log_label)
@@ -356,15 +445,21 @@ class WooCommerceClient:
         category_id: int | None = None,
         tag_names: list[str] | None = None,
         status: str = "publish",
+        shipping_fee: int = 0,
     ) -> dict:
         payload: dict[str, Any] = {
             "name": name,
             "type": "simple",
-            "regular_price": str(price),
             "description": description,
             "short_description": description[:200] if len(description) > 200 else description,
             "status": status,
         }
+        if price > 0:
+            payload["regular_price"] = str(price)
+        elif status == "draft":
+            payload["regular_price"] = ""
+        else:
+            payload["regular_price"] = str(price)
 
         if images:
             payload["images"] = images
@@ -391,6 +486,8 @@ class WooCommerceClient:
             meta.append({"key": "video_url", "value": video_url})
         if video_media_id:
             meta.append({"key": "_video_media_id", "value": str(video_media_id)})
+        if shipping_fee > 0:
+            meta.append({"key": SHIPPING_FEE_META_KEY, "value": str(shipping_fee)})
         if meta:
             payload["meta_data"] = meta
 
@@ -417,6 +514,142 @@ class WooCommerceClient:
 
         return self._post("/products", payload, log_label="WooCommerce 商品登録")
 
+    def update_product(
+        self,
+        product_id: int,
+        *,
+        name: str | None = None,
+        price: int | None = None,
+        description: str | None = None,
+        images: list[dict[str, Any]] | None = None,
+        image_url: str | None = None,
+        image_id: int | None = None,
+        video_url: str | None = None,
+        video_media_id: int | None = None,
+        category_id: int | None = None,
+        tag_names: list[str] | None = None,
+        status: str | None = None,
+        replace_images: bool = False,
+        shipping_fee: int | None = None,
+    ) -> dict:
+        payload: dict[str, Any] = {}
+        if name is not None:
+            payload["name"] = name
+        if description is not None:
+            payload["description"] = description
+            payload["short_description"] = (
+                description[:200] if len(description) > 200 else description
+            )
+        if price is not None:
+            payload["regular_price"] = str(price) if price > 0 else ""
+        if status is not None:
+            payload["status"] = status
+        if replace_images:
+            if images:
+                payload["images"] = images
+            elif image_id or image_url:
+                image_entry: dict[str, Any] = {}
+                if image_id:
+                    image_entry["id"] = image_id
+                if image_url:
+                    image_entry["src"] = image_url
+                payload["images"] = [image_entry]
+        if category_id is not None:
+            payload["categories"] = [{"id": category_id}] if category_id > 0 else []
+        if tag_names is not None:
+            cleaned = [t.strip() for t in tag_names if t and t.strip()]
+            payload["tags"] = [{"name": name} for name in cleaned]
+
+        meta: list[dict[str, Any]] = []
+        if video_url is not None:
+            meta.append({"key": "video_url", "value": video_url})
+        if video_media_id is not None:
+            meta.append({"key": "_video_media_id", "value": str(video_media_id)})
+        if shipping_fee is not None:
+            if shipping_fee > 0:
+                meta.append({"key": SHIPPING_FEE_META_KEY, "value": str(shipping_fee)})
+            else:
+                meta.append({"key": SHIPPING_FEE_META_KEY, "value": ""})
+        if meta:
+            payload["meta_data"] = meta
+
+        if not payload:
+            return self.get_product_raw(product_id)
+
+        return self._put(f"/products/{product_id}", payload, log_label="WooCommerce 商品更新")
+
+    def _put(self, path: str, payload: dict, *, log_label: str = "WooCommerce API") -> Any:
+        url = f"{self.base_url}/wp-json/wc/v3{path}"
+        logger.info("WooCommerce PUT %s (%s)", url, log_label)
+        try:
+            response = self._http().put(url, json=payload, auth=self.auth)
+        except httpx.TimeoutException as exc:
+            raise HTTPException(
+                status_code=status.HTTP_504_GATEWAY_TIMEOUT,
+                detail=f"WooCommerce への接続がタイムアウトしました: {exc}",
+            ) from exc
+        except httpx.RequestError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail=f"WooCommerce に接続できませんでした: {exc}",
+            ) from exc
+
+        if response.status_code >= 400:
+            parsed = parse_error_message(response)
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail=f"WooCommerce 商品更新に失敗しました (HTTP {response.status_code}): {parsed}",
+            )
+        try:
+            return response.json()
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="WooCommerce から不正な JSON が返されました",
+            ) from exc
+
+    def delete_product(self, product_id: int, *, force: bool = True) -> None:
+        """WooCommerce 商品を削除（デフォルトは完全削除）"""
+        query = "?force=true" if force else ""
+        url = f"{self.base_url}/wp-json/wc/v3/products/{product_id}{query}"
+        logger.info("WooCommerce DELETE %s", url)
+        try:
+            response = self._http().delete(url, auth=self.auth)
+        except httpx.TimeoutException as exc:
+            raise HTTPException(
+                status_code=status.HTTP_504_GATEWAY_TIMEOUT,
+                detail=f"WooCommerce への接続がタイムアウトしました: {exc}",
+            ) from exc
+        except httpx.RequestError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail=f"WooCommerce に接続できませんでした: {exc}",
+            ) from exc
+
+        if response.status_code >= 400:
+            parsed = parse_error_message(response)
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail=f"WooCommerce 商品削除に失敗しました (HTTP {response.status_code}): {parsed}",
+            )
+
+    def get_product_vendor_id(self, product_id: int) -> int:
+        data = self.get_product_raw(product_id)
+        meta = data.get("meta_data") or []
+        author_raw = data.get("post_author") or data.get("author")
+        author_id: int | None = None
+        if isinstance(author_raw, dict):
+            try:
+                author_id = int(author_raw.get("id"))
+            except (TypeError, ValueError):
+                author_id = None
+        else:
+            try:
+                author_id = int(author_raw) if author_raw else None
+            except (TypeError, ValueError):
+                author_id = None
+        return extract_shop_id_from_meta(meta, post_author=author_id)
+
     def get_product_raw(self, product_id: int) -> dict[str, Any]:
         """WooCommerce 商品の生 JSON（決済・注文用）"""
         try:
@@ -435,8 +668,8 @@ class WooCommerceClient:
             )
         return data
 
-    def get_product_price_yen(self, product_id: int) -> tuple[dict[str, Any], int, str]:
-        """商品 dict, 価格（円・整数）, 商品名 を返す"""
+    def get_product_for_checkout(self, product_id: int) -> tuple[dict[str, Any], int, int, str]:
+        """商品 dict, 価格（円）, 送料（円）, 商品名 を返す"""
         data = self.get_product_raw(product_id)
         price = _parse_price(data.get("price"))
         if price is None:
@@ -452,6 +685,13 @@ class WooCommerceClient:
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="この商品は現在販売されていません",
             )
+        meta = data.get("meta_data") or []
+        shipping_fee = _parse_shipping_fee(meta)
+        return data, price, shipping_fee, name
+
+    def get_product_price_yen(self, product_id: int) -> tuple[dict[str, Any], int, str]:
+        """商品 dict, 価格（円・整数）, 商品名 を返す"""
+        data, price, _shipping, name = self.get_product_for_checkout(product_id)
         return data, price, name
 
     def find_order_by_stripe_session(self, session_id: str) -> dict[str, Any] | None:
@@ -544,15 +784,40 @@ class WooCommerceClient:
             )
         return items
 
-    def fetch_all_products(self, per_page: int = 100, max_pages: int = 50) -> list[RawProduct]:
+    def fetch_all_products(
+        self,
+        per_page: int = 100,
+        max_pages: int | None = None,
+    ) -> list[RawProduct]:
+        from app.core.config import settings
+
+        page_limit = max_pages if max_pages is not None else settings.WOOCOMMERCE_MAX_PRODUCT_PAGES
         all_items: list[RawProduct] = []
-        for page in range(1, max_pages + 1):
-            batch = self.fetch_products_page(page=page, per_page=per_page)
+        for page in range(1, page_limit + 1):
+            try:
+                batch = self.fetch_products_page(page=page, per_page=per_page)
+            except httpx.TimeoutException:
+                logger.warning(
+                    "WooCommerce page %d timed out; returning %d product(s) fetched so far",
+                    page,
+                    len(all_items),
+                )
+                break
+            except httpx.HTTPError as exc:
+                logger.warning(
+                    "WooCommerce page %d failed (%s); returning %d product(s) fetched so far",
+                    page,
+                    exc,
+                    len(all_items),
+                )
+                break
             if not batch:
                 break
             all_items.extend(batch)
             if len(batch) < per_page:
                 break
+        if not all_items:
+            raise RuntimeError("WooCommerce から商品を1件も取得できませんでした")
         logger.info("WooCommerce: fetched %d products", len(all_items))
         return all_items
 

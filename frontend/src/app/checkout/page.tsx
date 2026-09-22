@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -18,7 +18,7 @@ function CheckoutContent() {
       <div className="glass-panel space-y-3 rounded-2xl p-5">
         {productId && (
           <p className="text-sm text-zinc-400">
-            商品ID: <span className="text-zinc-100">{productId}</span>
+            商品ID: <span className="text-zinc-900">{productId}</span>
           </p>
         )}
         {color && (
@@ -38,7 +38,7 @@ function CheckoutContent() {
 
       <Link
         href="/cart"
-        className="mt-6 flex w-full items-center justify-center rounded-full border border-[#C9A962]/40 bg-[#C9A962]/10 py-3.5 text-sm font-semibold text-[#E8D5A3] transition hover:scale-[1.02] active:scale-95"
+        className="mt-6 flex w-full items-center justify-center rounded-full border border-[#C9A962]/40 bg-[#C9A962]/10 py-3.5 text-sm font-semibold text-[#A88632] transition hover:scale-[1.02] active:scale-95"
       >
         バッグを確認する
       </Link>
@@ -46,7 +46,7 @@ function CheckoutContent() {
       <button
         type="button"
         onClick={() => router.back()}
-        className="mt-3 w-full py-2 text-sm text-zinc-500 hover:text-zinc-300"
+        className="mt-3 w-full py-2 text-sm text-zinc-500 hover:text-zinc-500"
       >
         戻る
       </button>
@@ -58,7 +58,7 @@ export default function CheckoutPage() {
   return (
     <Suspense
       fallback={
-        <main className="flex h-full items-center justify-center bg-zinc-950 text-zinc-500">
+        <main className="flex h-full items-center justify-center bg-white text-zinc-500">
           読み込み中…
         </main>
       }

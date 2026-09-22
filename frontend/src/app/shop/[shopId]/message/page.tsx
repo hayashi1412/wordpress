@@ -1,4 +1,5 @@
 import { ShopMessageClient } from "@/components/shop/ShopMessageClient";
+import { resolveShopRoute } from "@/lib/shop-resolve";
 
 interface ShopMessagePageProps {
   params: Promise<{ shopId: string }>;
@@ -11,11 +12,11 @@ export default async function ShopMessagePage({
 }: ShopMessagePageProps) {
   const { shopId: raw } = await params;
   const { buyer: rawBuyer } = await searchParams;
-  const shopId = Number.parseInt(raw, 10);
+  const resolved = await resolveShopRoute(raw);
   const buyerUserId =
     rawBuyer != null ? Number.parseInt(rawBuyer, 10) : undefined;
 
-  if (!Number.isFinite(shopId) || shopId < 1) {
+  if (!resolved) {
     return (
       <main className="flex h-full items-center justify-center px-6 text-center text-sm text-zinc-400">
         ショップが見つかりません
@@ -28,5 +29,11 @@ export default async function ShopMessagePage({
       ? buyerUserId
       : undefined;
 
-  return <ShopMessageClient shopId={shopId} buyerUserId={buyer} />;
+  return (
+    <ShopMessageClient
+      shopId={resolved.shopId}
+      buyerUserId={buyer}
+      userNicename={resolved.userNicename}
+    />
+  );
 }

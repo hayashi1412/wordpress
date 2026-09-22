@@ -7,15 +7,23 @@ WooCommerce REST API から商品を取得できることを起動時に検証�
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from contextlib import asynccontextmanager
+from concurrent.futures import ThreadPoolExecutor
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.env import ENV_FILE, load_env
 from app.core.config import settings
-from app.core.database import check_database_connection, init_db, shutdown_database
+from app.core.database import (
+    check_database_connection,
+    init_db,
+    is_database_available,
+    set_database_available,
+    shutdown_database,
+)
 from app.core.json_response import UTF8JSONResponse
 
 # uvicorn が app.main を読み込む最初に .env を適用
@@ -30,6 +38,7 @@ logging.basicConfig(
 from app.api import (  # noqa: E402
     checkout,
     checkout_status,
+    creator_posts,
     gifts,
     inbox,
     interactions,
@@ -43,7 +52,7 @@ from app.api import (  # noqa: E402
     wp_auth,
 )
 from app.api.v1.router import api_router  # noqa: E402
-from app.services.woocommerce_client import WooCommerceClient  # noqa: E402
+from app.services.woocommerce_client import WooCommerceClient, create_woocommerce_client  # noqa: E402
 
 logger = logging.getLogger(__name__)
 
@@ -62,12 +71,7 @@ def verify_woocommerce_connection() -> dict[str, str | int | bool]:
             "message": "WOOCOMMERCE_URL / CONSUMER_KEY / CONSUMER_SECRET が未設定です",
         }
 
-    client = WooCommerceClient(
-        base_url=settings.WOOCOMMERCE_URL,
-        consumer_key=settings.WOOCOMMERCE_CONSUMER_KEY,
-        consumer_secret=settings.WOOCOMMERCE_CONSUMER_SECRET,
-        verify_ssl=settings.WOOCOMMERCE_VERIFY_SSL,
-    )
+    client = create_woocommerce_client()
     sample = client.fetch_products_page(page=1, per_page=5)
     return {
         "ok": True,
@@ -77,16 +81,41 @@ def verify_woocommerce_connection() -> dict[str, str | int | bool]:
     }
 
 
+_warmup_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="catalog-warmup")
+
+
+def _warm_product_cache() -> None:
+    if not is_database_available():
+        logger.info("Skipping product cache warmup (database unavailable)")
+        return
+    try:
+        from app.core.database import SessionLocal
+        from app.services.product_catalog import catalog
+
+        db = SessionLocal()
+        try:
+            catalog._load_all(db)
+            logger.info("Product catalog cache warmed")
+        finally:
+            db.close()
+    except Exception:
+        logger.exception("Product catalog warmup failed")
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     logger.info("Database backend: %s", settings.database_backend_label)
     try:
         init_db()
         check_database_connection()
+        set_database_available(True)
         logger.info("Database connection OK")
     except Exception:
-        logger.exception("Database initialization failed")
-        raise
+        set_database_available(False)
+        logger.exception(
+            "Database unavailable — starting in degraded mode "
+            "(WordPress login and product APIs still work)"
+        )
 
     logger.info("Loaded env file: %s", ENV_FILE if ENV_FILE.is_file() else "(not found)")
     logger.info("Product source mode: %s", settings.PRODUCT_SOURCE)
@@ -106,6 +135,9 @@ async def lifespan(_app: FastAPI):
             logger.exception("WooCommerce connection failed on startup")
     else:
         logger.info("WooCommerce credentials not set — using fallback source")
+
+    loop = asyncio.get_running_loop()
+    loop.run_in_executor(_warmup_executor, _warm_product_cache)
 
     yield
 
@@ -141,13 +173,19 @@ app.include_router(user_messages.router, prefix="/api")
 app.include_router(notifications.router, prefix="/api")
 app.include_router(gifts.router, prefix="/api")
 app.include_router(users.router, prefix="/api")
+app.include_router(creator_posts.router, prefix="/api")
 
 
 @app.get("/health")
 def health_check() -> dict[str, str]:
     from app.services.product_catalog import catalog
 
-    return {"status": "ok", "product_source": catalog.get_source()}
+    status = "ok" if is_database_available() else "degraded"
+    return {
+        "status": status,
+        "product_source": catalog.get_source(),
+        "database": "ok" if is_database_available() else "unavailable",
+    }
 
 
 @app.get("/api/woocommerce/status")

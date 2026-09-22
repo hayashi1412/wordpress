@@ -28,10 +28,10 @@ export function AccountLoginPanel({
   return (
     <div className="space-y-6">
       <p className="text-sm leading-relaxed text-zinc-500">
-        ログインして出品・購入・Eve相談が利用できます
+        ログインして出品・購入・メッセージが利用できます
       </p>
 
-      <div className="flex rounded-full border border-white/15 bg-white/[0.03] p-1">
+      <div className="flex rounded-full border border-zinc-200 bg-white/[0.03] p-1">
         {(["login", "register"] as const).map((tab) => (
           <button
             key={tab}
@@ -39,8 +39,8 @@ export function AccountLoginPanel({
             onClick={() => onModeChange(tab)}
             className={`flex-1 rounded-full py-2.5 text-xs font-semibold transition ${
               mode === tab
-                ? "bg-[#C9A962]/20 text-[#E8D5A3] shadow-sm"
-                : "text-zinc-500 hover:text-zinc-300"
+                ? "bg-[#C9A962]/20 text-[#A88632] shadow-sm"
+                : "text-zinc-500 hover:text-zinc-500"
             }`}
           >
             {tab === "login" ? "ログイン" : "新規登録"}
@@ -48,7 +48,7 @@ export function AccountLoginPanel({
         ))}
       </div>
 
-      <form onSubmit={onSubmit} className="profile-card space-y-4 rounded-3xl border border-white/10 p-6">
+      <form onSubmit={onSubmit} className="profile-card space-y-4 rounded-3xl border border-zinc-200 p-6">
         {mode === "register" && (
           <label className="block">
             <span className="text-[11px] font-medium tracking-wider text-zinc-500 uppercase">
@@ -58,20 +58,22 @@ export function AccountLoginPanel({
               type="text"
               value={name}
               onChange={(e) => onNameChange(e.target.value)}
-              className="mt-1.5 w-full rounded-xl border border-white/10 bg-black/40 px-3.5 py-2.5 text-sm text-zinc-100 outline-none transition focus:border-[#C9A962]/40"
+              className="mt-1.5 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-sm text-zinc-900 outline-none transition focus:border-[#C9A962]/40"
             />
           </label>
         )}
         <label className="block">
           <span className="text-[11px] font-medium tracking-wider text-zinc-500 uppercase">
-            メール
+            メールまたはユーザー名
           </span>
           <input
-            type="email"
+            type="text"
             required
+            autoComplete="username"
+            placeholder="example@mail.com または eve"
             value={email}
             onChange={(e) => onEmailChange(e.target.value)}
-            className="mt-1.5 w-full rounded-xl border border-white/10 bg-black/40 px-3.5 py-2.5 text-sm text-zinc-100 outline-none transition focus:border-[#C9A962]/40"
+            className="mt-1.5 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-sm text-zinc-900 outline-none transition focus:border-[#C9A962]/40"
           />
         </label>
         <label className="block">
@@ -84,7 +86,7 @@ export function AccountLoginPanel({
             minLength={6}
             value={password}
             onChange={(e) => onPasswordChange(e.target.value)}
-            className="mt-1.5 w-full rounded-xl border border-white/10 bg-black/40 px-3.5 py-2.5 text-sm text-zinc-100 outline-none transition focus:border-[#C9A962]/40"
+            className="mt-1.5 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-sm text-zinc-900 outline-none transition focus:border-[#C9A962]/40"
           />
         </label>
         <button
