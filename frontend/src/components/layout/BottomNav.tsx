@@ -93,8 +93,9 @@ export const BottomNav = forwardRef<HTMLElement>(function BottomNav(_, ref) {
   const homeActive = pathname === "/";
   const shopActive =
     pathname === "/categories" ||
-    pathname.startsWith("/search") ||
-    pathname.startsWith("/categories/");
+    pathname.startsWith("/categories/") ||
+    pathname.startsWith("/category/") ||
+    pathname.startsWith("/tag/");
   const cartActive = pathname === "/cart" || pathname.startsWith("/cart/");
   const accountActive =
     pathname === "/account" || pathname.startsWith("/account/");

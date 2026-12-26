@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 
 
@@ -167,7 +167,7 @@ export function PageShell({
 
         <div
 
-          className={`flex items-center gap-4 px-[var(--space-page-x)] ${
+          className={`flex items-center gap-3 px-[var(--space-page-x)] pr-14 ${
 
             isTab ? "py-4" : "py-5"
 
@@ -201,11 +201,7 @@ export function PageShell({
 
           </div>
 
-          {isTab ? (
-
-            <span className="h-10 w-10 shrink-0" aria-hidden />
-
-          ) : (
+          {!isTab && (
 
             <Link
 

@@ -138,13 +138,19 @@ export function SearchClient({
           )}
 
           {error && (
-            <p className="col-span-2 glass-panel rounded-xl p-4 text-sm text-rose-300">
+            <p className="col-span-2 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">
               {error}
             </p>
           )}
 
-          {!loading && !error && items.length === 0 && (
-            <p className="col-span-2 py-8 text-center text-sm text-zinc-400">
+          {!loading && !error && !q && !category && (
+            <p className="col-span-2 py-8 text-center text-sm text-zinc-500">
+              キーワードを入力して商品を検索してください
+            </p>
+          )}
+
+          {!loading && !error && (q || category) && items.length === 0 && (
+            <p className="col-span-2 py-8 text-center text-sm text-zinc-500">
               該当する商品がありません
             </p>
           )}

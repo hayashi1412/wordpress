@@ -68,9 +68,9 @@ export function ProductReviewsPanel({ productId, onSummary }: ProductReviewsPane
 
   return (
     <div className="space-y-4">
-      <div className="glass-panel flex items-center justify-between gap-3 rounded-2xl px-4 py-4">
-        <div>
-          <p className="text-xs font-medium tracking-wider text-zinc-400">総合評価</p>
+      <div className="flex items-center justify-between gap-3 rounded-2xl border border-zinc-200/80 bg-white/95 px-4 py-4 shadow-sm">
+        <div className="min-w-0">
+          <p className="text-xs font-medium tracking-wider text-zinc-500">総合評価</p>
           <div className="mt-1 flex items-center gap-2">
             <StarRating rating={averageRating || 0} />
             <span className="text-xs text-zinc-500">{reviewCount} 件</span>
@@ -78,26 +78,26 @@ export function ProductReviewsPanel({ productId, onSummary }: ProductReviewsPane
         </div>
         <Link
           href={reviewPostPath(productId)}
-          className="shrink-0 rounded-full border border-[#C9A962]/40 bg-[#C9A962]/15 px-4 py-2 text-xs font-semibold text-[#A88632] transition hover:bg-[#C9A962]/25"
+          className="flex min-h-[2.25rem] shrink-0 items-center justify-center rounded-full border border-[#C9A962]/50 bg-[#C9A962]/15 px-4 py-2 text-xs font-semibold leading-snug text-[#8B6D21] transition hover:bg-[#C9A962]/25"
         >
           レビューを投稿
         </Link>
       </div>
 
-      {loading && <p className="py-8 text-center text-sm text-zinc-400">読み込み中…</p>}
+      {loading && <p className="py-8 text-center text-sm text-zinc-500">読み込み中…</p>}
 
       {error && (
-        <p className="rounded-xl border border-rose-500/30 bg-rose-950/30 px-4 py-3 text-sm text-rose-300">
+        <p className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
           {error}
         </p>
       )}
 
       {!loading && !error && reviews.length === 0 && (
-        <div className="glass-panel flex flex-col items-center justify-center rounded-2xl px-4 py-10 text-center">
-          <p className="text-sm text-zinc-400">まだレビューはありません</p>
+        <div className="flex flex-col items-center justify-center rounded-2xl border border-zinc-200/80 bg-white/95 px-4 py-10 text-center shadow-sm">
+          <p className="text-sm text-zinc-600">まだレビューはありません</p>
           <Link
             href={reviewPostPath(productId)}
-            className="mt-4 text-sm font-medium text-[#A88632] underline"
+            className="mt-4 text-sm font-medium text-[#8B6D21] underline"
           >
             最初のレビューを投稿する
           </Link>

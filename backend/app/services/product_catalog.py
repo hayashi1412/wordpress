@@ -319,14 +319,15 @@ class ProductCatalogService:
         shuffle: bool = False,
         sort: str | None = None,
     ) -> FeedProductList:
-        """出品者 ID で商品を絞り込む（全件ロードを避ける）"""
+        """出品者 ID で商品を絞り込む（ショップ一覧の出品数と同一ソースで整合性を保つ）"""
         if shop_id <= 0:
             return FeedProductList(items=[], total=0)
 
-        source = self.get_source()
         default_video = settings.DEFAULT_SAMPLE_VIDEO_URL or ""
 
-        if source == "woocommerce" and settings.woocommerce_configured:
+        all_items = self._load_all(db)
+        filtered = filter_products(all_items, shop_id=shop_id)
+        if not filtered and self.get_source() == "woocommerce" and settings.woocommerce_configured:
             cache_key = f"vendor:{shop_id}"
             cached = self._cache_get(cache_key)
             if cached is None:
@@ -334,29 +335,12 @@ class ProductCatalogService:
                 cached = client.fetch_products_by_vendor(
                     shop_id,
                     per_page=100,
-                    max_pages=2,
+                    max_pages=settings.WOOCOMMERCE_MAX_PRODUCT_PAGES,
                 )
                 self._enrich_shop_meta(cached)
                 self._cache_set(cache_key, cached)
-            published = [p for p in cached if is_listable_product(p)]
-            ordered = self._ordered_products(
-                published,
-                shuffle=shuffle,
-                sort=sort,
-                category=None,
-                q=None,
-                tag=None,
-                shop_id=shop_id,
-                following_shop_ids=None,
-            )
-            page = ordered[skip : skip + limit]
-            return FeedProductList(
-                items=[raw_to_feed(p, default_video) for p in page],
-                total=len(ordered),
-            )
+            filtered = [p for p in cached if is_listable_product(p)]
 
-        all_items = self._load_all(db)
-        filtered = filter_products(all_items, shop_id=shop_id)
         ordered = self._ordered_products(
             filtered,
             shuffle=shuffle,
@@ -424,8 +408,13 @@ class ProductCatalogService:
             cached = self._cache_get(cache_key)
             if cached is not None:
                 return len([p for p in cached if is_own_listing(p)])
+            all_cached = self._cache_get(f"all:{self.get_source()}")
+            if all_cached is not None:
+                return sum(1 for p in all_cached if p.shop_id == shop_id and is_own_listing(p))
             client = create_woocommerce_client()
             cached = client.fetch_my_listings_by_vendor(shop_id)
+            self._enrich_shop_meta(cached)
+            self._cache_set(cache_key, cached)
             return len([p for p in cached if is_own_listing(p)])
         all_items = self._load_all(db)
         return sum(1 for p in all_items if p.shop_id == shop_id and is_own_listing(p))

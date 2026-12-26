@@ -138,11 +138,16 @@ export function PostCreateForm() {
       }
       mediaItems.forEach((item) => formData.append("files", item.file));
       await createPost(formData);
+      setCaption("");
+      setTheme("");
+      setTags([]);
+      setRating(0);
+      clearMedia();
       setMessage({
         type: "ok",
         text: isReviewMode ? "レビューを投稿しました" : "投稿しました",
       });
-      router.push(isReviewMode ? `/product/${reviewProductId}` : "/account");
+      router.push(isReviewMode ? `/product/${reviewProductId}` : "/account?tab=content");
       router.refresh();
     } catch (err) {
       setMessage({
@@ -157,9 +162,9 @@ export function PostCreateForm() {
   return (
     <form onSubmit={(e) => void handleSubmit(e)} className="space-y-5">
       {!hasToken && (
-        <p className="rounded-xl border border-amber-500/30 bg-amber-950/30 px-4 py-3 text-sm text-amber-200">
+        <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           投稿するには
-          <Link href="/account" className="mx-1 font-medium text-[#A88632] underline">
+          <Link href="/account" className="mx-1 font-semibold text-[#8B6D21] underline">
             ログイン
           </Link>
           が必要です
@@ -285,10 +290,11 @@ export function PostCreateForm() {
 
       {message && (
         <p
-          className={`whitespace-pre-wrap rounded-xl px-4 py-3 text-sm ${
+          role={message.type === "err" ? "alert" : "status"}
+          className={`whitespace-pre-wrap rounded-xl border px-4 py-3 text-sm font-medium ${
             message.type === "ok"
-              ? "border border-[#C9A962]/30 bg-[#C9A962]/10 text-[#A88632]"
-              : "border border-rose-500/30 bg-rose-950/40 text-rose-300"
+              ? "border-[#C9A962]/40 bg-[#f5f0e6] text-[#8B6D21]"
+              : "border-rose-200 bg-rose-50 text-rose-700"
           }`}
         >
           {message.text}

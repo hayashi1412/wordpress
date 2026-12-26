@@ -53,8 +53,12 @@ export function ShopMessageClient({ shopId, buyerUserId, userNicename }: ShopMes
   const messagesRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  const isSelfShopError = Boolean(error && error.includes("自分のショップ"));
+  const composerDisabled = loading || hasToken === false || isSelfShopError;
   const canSend =
-    (input.trim().length > 0 || attachmentFile !== null) && !sending && !loading;
+    (input.trim().length > 0 || attachmentFile !== null) &&
+    !sending &&
+    !composerDisabled;
 
   const scrollToBottom = useCallback(() => {
     const el = messagesRef.current;
@@ -209,7 +213,7 @@ export function ShopMessageClient({ shopId, buyerUserId, userNicename }: ShopMes
         <MessageAttachButton
           inputRef={fileInputRef}
           onChange={handleFilePick}
-          disabled={loading || hasToken === false || sending}
+          disabled={composerDisabled || sending}
         />
         <input
           type="text"
@@ -221,9 +225,13 @@ export function ShopMessageClient({ shopId, buyerUserId, userNicename }: ShopMes
           enterKeyHint="send"
           autoComplete="off"
           autoCorrect="off"
-          placeholder="メッセージを入力…"
-          disabled={loading || hasToken === false}
-          className="min-w-0 flex-1 rounded-full border border-zinc-200 bg-zinc-800 px-4 py-3 text-base text-zinc-900 outline-none focus:border-[#C9A962]/60 disabled:opacity-50"
+          placeholder={
+            isSelfShopError
+              ? "自分のショップには送信できません"
+              : "メッセージを入力…"
+          }
+          disabled={composerDisabled}
+          className="min-w-0 flex-1 rounded-full border border-zinc-200 bg-white px-4 py-3 text-base text-zinc-900 placeholder:text-zinc-400 outline-none focus:border-[#C9A962]/60 disabled:bg-zinc-100 disabled:text-zinc-400"
         />
         <button
           type="submit"
@@ -232,7 +240,7 @@ export function ShopMessageClient({ shopId, buyerUserId, userNicename }: ShopMes
           className={
             canSend
               ? "shrink-0 rounded-full border border-[#C9A962] bg-[#C9A962] px-5 py-3 text-sm font-bold text-zinc-950 active:scale-95"
-              : "shrink-0 rounded-full border border-zinc-200 bg-zinc-700 px-5 py-3 text-sm font-semibold text-zinc-400"
+              : "shrink-0 rounded-full border border-zinc-200 bg-zinc-100 px-5 py-3 text-sm font-semibold text-zinc-400"
           }
         >
           送信
@@ -277,7 +285,7 @@ export function ShopMessageClient({ shopId, buyerUserId, userNicename }: ShopMes
     >
       <div className="flex min-h-0 flex-1 flex-col gap-3">
         {error && (
-          <p className="shrink-0 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-center text-xs text-rose-200">
+          <p className="shrink-0 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-center text-xs font-medium text-rose-700">
             {error}
           </p>
         )}
@@ -290,7 +298,9 @@ export function ShopMessageClient({ shopId, buyerUserId, userNicename }: ShopMes
             <p className="py-8 text-center text-sm text-zinc-500">読み込み中…</p>
           ) : messages.length === 0 ? (
             <p className="py-8 text-center text-sm text-zinc-500">
-              まだメッセージはありません。出品者に質問を送ってみましょう。
+              {isSelfShopError
+                ? "自分のショップ宛てにはメッセージを送信できません。"
+                : "まだメッセージはありません。出品者に質問を送ってみましょう。"}
             </p>
           ) : (
             messages.map((msg) => (
@@ -302,7 +312,7 @@ export function ShopMessageClient({ shopId, buyerUserId, userNicename }: ShopMes
                   className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed ${
                     msg.is_mine
                       ? "bg-[#C9A962]/25 text-zinc-900"
-                      : "border border-zinc-200 bg-zinc-800/80 text-zinc-500"
+                      : "border border-zinc-200 bg-white text-zinc-800 shadow-sm"
                   }`}
                 >
                   <span className="mb-1 block text-[10px] text-zinc-500">

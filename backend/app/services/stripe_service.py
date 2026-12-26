@@ -102,6 +102,8 @@ def create_checkout_session(
         session = stripe.checkout.Session.create(
             mode="payment",
             line_items=line_items,
+            shipping_address_collection={"allowed_countries": ["JP"]},
+            phone_number_collection={"enabled": True},
             metadata={
                 "woocommerce_product_id": str(product_id),
                 "quantity": str(quantity),

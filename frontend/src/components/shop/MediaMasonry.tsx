@@ -308,15 +308,15 @@ function VirtualMasonryGrid({
   }, []);
 
   useEffect(() => {
-    if (!hasMore) return;
+    if (!hasMore || loadingMore) return;
     const maxVisibleIndex = visibleItems.reduce(
       (max, item) => Math.max(max, item.index),
       -1
     );
-    if (maxVisibleIndex >= items.length - 24) {
+    if (items.length > 0 && maxVisibleIndex >= items.length - 8) {
       handleLoadMore();
     }
-  }, [hasMore, handleLoadMore, items.length, visibleItems]);
+  }, [hasMore, loadingMore, handleLoadMore, items.length, visibleItems]);
 
   if (columnWidth <= 0) {
     return <div ref={wrapperRef} className="shop-masonry-measure w-full" />;

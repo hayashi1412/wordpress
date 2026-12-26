@@ -48,16 +48,16 @@ export function EveConsultFixedButton() {
       href={EVE_MESSAGE_PATH}
       prefetch={false}
       aria-label={EVE_LABEL}
-      className="pointer-events-auto absolute top-[max(0.75rem,env(safe-area-inset-top))] right-3 z-[55] transition hover:scale-105 active:scale-95"
+      className="pointer-events-auto absolute top-[max(0.75rem,env(safe-area-inset-top))] right-3.5 z-[55] block h-10 w-10 transition hover:scale-105 active:scale-95"
     >
       <span className="relative block h-10 w-10">
         <span className="liquid-glass-accent block h-full w-full overflow-hidden rounded-full p-px">
           <span className="block h-full w-full overflow-hidden rounded-full">
-            <EveConsultAvatar size={40} className="h-full w-full" />
+            <EveConsultAvatar size={38} className="h-full w-full" />
           </span>
         </span>
         <span
-          className="liquid-glass-chip absolute -top-0.5 -left-0.5 flex h-[18px] w-[18px] items-center justify-center rounded-full bg-[#C9A962]/90 text-zinc-950"
+          className="absolute -bottom-0.5 -left-0.5 flex h-[17px] w-[17px] items-center justify-center rounded-full border border-white bg-[#C9A962] text-zinc-950 shadow-sm"
           aria-hidden
         >
           <ChatBadgeIcon />

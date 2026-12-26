@@ -124,12 +124,12 @@ export function VideoFeed({
   if (products.length === 0) {
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-3 px-6 text-center">
-        <div className="glass-panel rounded-2xl px-6 py-8">
-          <p className="text-sm font-medium tracking-wide text-zinc-300">
+        <div className="rounded-2xl border border-zinc-200/80 bg-white px-6 py-8 shadow-sm">
+          <p className="text-sm font-medium tracking-wide text-zinc-800">
             コレクションは準備中です
           </p>
           <p className="mt-2 text-xs leading-relaxed text-zinc-500">
-            FastAPI（:3001）が起動しているかご確認ください
+            しばらくしてから再度お試しください
           </p>
         </div>
       </div>

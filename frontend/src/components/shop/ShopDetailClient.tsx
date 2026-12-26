@@ -161,9 +161,9 @@ export function ShopDetailClient({
   const title = shop?.name ?? `Shop #${shopId}`;
 
   return (
-    <PageShell title={title} subtitle="ショップ" backHref="/" variant="tab" hideHeader>
+    <PageShell title={title} subtitle="ショップ" backHref="/" variant="tab" hideHeader flush>
       <ShopSwipeBackDeck>
-          <div className="profile-page -mx-[var(--space-page-x)]">
+          <div className="profile-page pt-[var(--space-page-y)]">
             {loading && (
               <p className="px-[var(--space-page-x)] py-12 text-center text-sm text-zinc-500">
                 読み込み中…
@@ -171,14 +171,14 @@ export function ShopDetailClient({
             )}
             {error && (
               <div className="px-[var(--space-page-x)]">
-                <p className="glass-panel rounded-xl p-4 text-sm text-rose-300">{error}</p>
+                <p className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">{error}</p>
               </div>
             )}
             {!loading && !error && shop && (
               <>
                 <div className="px-[var(--space-page-x)]">
                   <ShopProfileHeader
-                    shop={shop}
+                    shop={{ ...shop, product_count: total || products.length }}
                     shopId={shopId}
                     shopHandle={userNicename ? formatShopHandle(userNicename) : undefined}
                     followerCount={followerCount}

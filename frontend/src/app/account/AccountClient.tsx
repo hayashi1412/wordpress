@@ -23,11 +23,13 @@ import {
 } from "@/lib/auth";
 import { fetchUnreadNotificationCount } from "@/lib/notifications";
 import { fetchLikedProducts, INTERACTION_UPDATED_EVENT } from "@/lib/product-interactions";
-import { fetchMyProfile, fetchMyListings, LISTINGS_UPDATED_EVENT, uploadProfileAvatar, type UserProfile } from "@/lib/profile";
+import { fetchMyProfile, fetchMyListings, LISTINGS_UPDATED_EVENT, updateMyProfile, uploadProfileAvatar, type UserProfile } from "@/lib/profile";
 import { fetchMyPosts, POSTS_UPDATED_EVENT, type CreatorPost } from "@/lib/posts";
 import { getProduct } from "@/lib/products";
 import type { FeedProduct } from "@/types/feed";
 import type { User } from "@/types/auth";
+
+const PENDING_DISPLAY_NAME_KEY = "nevers_pending_display_name";
 
 function usernameFromUser(user: User): string {
   const saved = localStorage.getItem("user_nicename");
@@ -50,7 +52,7 @@ export function AccountClient() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
-  const [message, setMessage] = useState<string | null>(null);
+  const [message, setMessage] = useState<{ type: "ok" | "err"; text: string } | null>(null);
   const [loading, setLoading] = useState(false);
   const [feedTab, setFeedTab] = useState<ProfileFeedTab>("posts");
   const [listingProducts, setListingProducts] = useState<FeedProduct[]>([]);
@@ -87,7 +89,21 @@ export function AccountClient() {
       fetchUnreadNotificationCount(),
     ]);
     if (profileResult.status === "fulfilled") {
-      setProfile(profileResult.value);
+      let nextProfile = profileResult.value;
+      const pendingName =
+        typeof window !== "undefined"
+          ? localStorage.getItem(PENDING_DISPLAY_NAME_KEY)?.trim()
+          : "";
+      if (pendingName && !nextProfile.display_name?.trim()) {
+        try {
+          nextProfile = await updateMyProfile({ display_name: pendingName });
+          localStorage.setItem("user_display_name", pendingName);
+        } catch {
+          /* ignore sync error */
+        }
+        localStorage.removeItem(PENDING_DISPLAY_NAME_KEY);
+      }
+      setProfile(nextProfile);
     }
     if (unread.status === "fulfilled") {
       setInboxUnread(unread.value);
@@ -159,6 +175,17 @@ export function AccountClient() {
   );
 
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const requestedTab = params.get("tab");
+    if (
+      requestedTab === "posts" ||
+      requestedTab === "content" ||
+      requestedTab === "likes" ||
+      requestedTab === "saved"
+    ) {
+      setFeedTab(requestedTab);
+    }
+
     const cached = getCachedSessionUser();
     if (cached && getToken()) {
       setUser(cached);
@@ -262,8 +289,14 @@ export function AccountClient() {
     setMessage(null);
     try {
       if (mode === "register") {
-        await register({ email, password, full_name: name || undefined });
-        setMessage("登録しました。ログインしてください。");
+        await register({ email, password, full_name: name.trim() || undefined });
+        if (name.trim()) {
+          localStorage.setItem(PENDING_DISPLAY_NAME_KEY, name.trim());
+        }
+        setMessage({
+          type: "ok",
+          text: "登録しました。続けてログインしてください。",
+        });
         setMode("login");
       } else {
         const token = await login({ email, password });
@@ -277,7 +310,10 @@ export function AccountClient() {
         void loadTabData("posts");
       }
     } catch (err) {
-      setMessage(err instanceof Error ? err.message : "認証に失敗しました");
+      setMessage({
+        type: "err",
+        text: err instanceof Error ? err.message : "認証に失敗しました",
+      });
     } finally {
       setLoading(false);
     }
@@ -289,7 +325,7 @@ export function AccountClient() {
     setUser(null);
     setProfile(null);
     loadedTabsRef.current.clear();
-    setMessage("ログアウトしました");
+    setMessage({ type: "ok", text: "ログアウトしました" });
   };
 
   const handleUploadAvatar = async (file: File) => {
@@ -314,7 +350,16 @@ export function AccountClient() {
           onSubmit={handleSubmit}
         />
         {message && (
-          <p className="mt-4 text-center text-sm text-zinc-400">{message}</p>
+          <p
+            role={message.type === "err" ? "alert" : "status"}
+            className={`mt-4 rounded-xl border px-4 py-3 text-center text-sm font-medium ${
+              message.type === "ok"
+                ? "border-[#C9A962]/40 bg-[#f5f0e6] text-[#8B6D21]"
+                : "border-rose-200 bg-rose-50 text-rose-700"
+            }`}
+          >
+            {message.text}
+          </p>
         )}
       </PageShell>
     );
@@ -330,8 +375,8 @@ export function AccountClient() {
 
   return (
     <PurchaseProvider>
-      <PageShell title="Account" subtitle="マイページ" variant="tab" hideHeader>
-        <div className="profile-page -mx-[var(--space-page-x)]">
+      <PageShell title="Account" subtitle="マイページ" variant="tab" hideHeader flush>
+        <div className="profile-page pt-[var(--space-page-y)]">
           <div className="px-[var(--space-page-x)]">
             <ProfileHeader
                 displayName={displayName}
@@ -361,12 +406,24 @@ export function AccountClient() {
             listingsError={listingsError}
             contentLoading={contentLoading}
             contentError={contentError}
-            onContentRefresh={() => void loadContentPosts()}
+            onContentRefresh={() => {
+              void loadContentPosts();
+              void loadProfileSummary();
+            }}
           />
         </div>
 
         {message && (
-          <p className="mt-4 text-center text-sm text-zinc-400">{message}</p>
+          <p
+            role={message.type === "err" ? "alert" : "status"}
+            className={`mx-[var(--space-page-x)] mt-4 rounded-xl border px-4 py-3 text-center text-sm font-medium ${
+              message.type === "ok"
+                ? "border-[#C9A962]/40 bg-[#f5f0e6] text-[#8B6D21]"
+                : "border-rose-200 bg-rose-50 text-rose-700"
+            }`}
+          >
+            {message.text}
+          </p>
         )}
       </PageShell>
       <PurchaseSheet />

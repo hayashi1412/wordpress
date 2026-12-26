@@ -137,13 +137,41 @@ export async function validateToken(): Promise<boolean> {
   return false;
 }
 
+const REGISTER_ERROR_MAP: Record<string, string> = {
+  "Email already registered": "このメールアドレスは既に登録されています",
+  "existing_user_login": "このユーザー名（ID）は既に登録されています",
+  "existing_user_email": "このメールアドレスは既に登録されています",
+};
+
+function parseApiDetail(body: unknown): string | undefined {
+  if (!body || typeof body !== "object") return undefined;
+  const raw = "detail" in body ? (body as { detail: unknown }).detail : undefined;
+  if (typeof raw === "string" && raw.trim()) {
+    return REGISTER_ERROR_MAP[raw.trim()] ?? raw.trim();
+  }
+  if (Array.isArray(raw) && raw.length > 0) {
+    const first = raw[0];
+    if (first && typeof first === "object" && "msg" in first) {
+      return String((first as { msg: unknown }).msg);
+    }
+  }
+  if ("message" in body && typeof (body as { message: unknown }).message === "string") {
+    return (body as { message: string }).message;
+  }
+  return undefined;
+}
+
 export async function register(payload: RegisterPayload): Promise<User> {
   const res = await fetch("/api/v1/auth/register", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
     body: JSON.stringify(payload),
   });
-  if (!res.ok) throw new Error("登録に失敗しました");
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    const detail = parseApiDetail(body);
+    throw new Error(detail ?? `登録に失敗しました（HTTP ${res.status}）`);
+  }
   return res.json() as Promise<User>;
 }
 

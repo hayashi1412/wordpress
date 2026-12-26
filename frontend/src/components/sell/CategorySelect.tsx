@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   getChildCategoryOptions,
   getParentCategories,
@@ -28,12 +28,32 @@ export function CategorySelect({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
+  const loadCategories = useCallback(() => {
+    setLoading(true);
+    setError(null);
+    let timedOut = false;
+    const timer = window.setTimeout(() => {
+      timedOut = true;
+      setLoading(false);
+      setError("カテゴリーの読み込みがタイムアウトしました");
+    }, 10000);
+
     getProductCategories()
-      .then(setCategories)
-      .catch(() => setError("カテゴリーの読み込みに失敗しました"))
-      .finally(() => setLoading(false));
+      .then((rows) => {
+        if (!timedOut) setCategories(rows);
+      })
+      .catch(() => {
+        if (!timedOut) setError("カテゴリーの読み込みに失敗しました");
+      })
+      .finally(() => {
+        window.clearTimeout(timer);
+        if (!timedOut) setLoading(false);
+      });
   }, []);
+
+  useEffect(() => {
+    loadCategories();
+  }, [loadCategories]);
 
   const parents = useMemo(() => getParentCategories(categories), [categories]);
 
@@ -56,7 +76,18 @@ export function CategorySelect({
   }
 
   if (error) {
-    return <p className="text-sm text-rose-300">{error}</p>;
+    return (
+      <div className="flex items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+        <span>{error}</span>
+        <button
+          type="button"
+          onClick={loadCategories}
+          className="shrink-0 text-xs font-semibold underline"
+        >
+          再試行
+        </button>
+      </div>
+    );
   }
 
   return (

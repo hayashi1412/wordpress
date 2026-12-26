@@ -720,6 +720,8 @@ class WooCommerceClient:
         quantity: int,
         stripe_session_id: str,
         customer_email: str | None = None,
+        customer_phone: str | None = None,
+        shipping_address: dict[str, str] | None = None,
         stripe_payment_intent: str | None = None,
         order_status: str | None = None,
     ) -> dict[str, Any]:
@@ -742,8 +744,18 @@ class WooCommerceClient:
             ],
         }
 
+        billing: dict[str, str] = {}
+        if shipping_address:
+            payload["shipping"] = {
+                k: v for k, v in shipping_address.items() if k != "phone"
+            }
+            billing.update(shipping_address)
         if customer_email:
-            payload["billing"] = {"email": customer_email}
+            billing["email"] = customer_email
+        if customer_phone and "phone" not in billing:
+            billing["phone"] = customer_phone
+        if billing:
+            payload["billing"] = billing
         if stripe_payment_intent:
             payload["meta_data"].append(
                 {"key": "_stripe_payment_intent_id", "value": stripe_payment_intent}

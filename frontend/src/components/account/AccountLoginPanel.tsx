@@ -96,6 +96,19 @@ export function AccountLoginPanel({
         >
           {loading ? "処理中…" : mode === "login" ? "ログイン" : "登録する"}
         </button>
+        {mode === "login" && (
+          <p className="pt-1 text-center text-xs text-zinc-500">
+            パスワードをお忘れの方は{" "}
+            <a
+              href="https://nevers.me/my-account/lost-password/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-medium text-[#A88632] underline hover:text-[#8B6D21]"
+            >
+              こちらから再発行
+            </a>
+          </p>
+        )}
       </form>
     </div>
   );

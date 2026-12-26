@@ -1,6 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
+
+const emptySubscribe = () => () => {};
 import Link from "next/link";
 import { ProductImageCarousel } from "@/components/purchase/ProductImageCarousel";
 import { getToken } from "@/lib/auth";
@@ -61,6 +64,12 @@ export function PostDetailSheet({
   const [submittingComment, setSubmittingComment] = useState(false);
   const [liking, setLiking] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const mounted = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false
+  );
   const [error, setError] = useState<string | null>(null);
 
   const loadDetail = useCallback(async () => {
@@ -88,9 +97,11 @@ export function PostDetailSheet({
       setDetail(null);
       setComments([]);
       setCommentText("");
+      setConfirmingDelete(false);
       setError(null);
       return;
     }
+    setConfirmingDelete(false);
     void loadDetail();
   }, [isOpen, post, loadDetail]);
 
@@ -154,30 +165,33 @@ export function PostDetailSheet({
   };
 
   const handleDelete = async () => {
-    if (!detail || deleting) return;
-    if (!window.confirm("この投稿を削除しますか？")) return;
+    const targetId = detail?.id ?? post?.id;
+    if (!targetId || deleting) return;
     setDeleting(true);
+    setError(null);
     try {
-      await deleteMyPost(detail.id);
+      await deleteMyPost(targetId);
+      setConfirmingDelete(false);
       onDeleted?.();
       onClose();
     } catch (err) {
+      setConfirmingDelete(false);
       setError(err instanceof Error ? err.message : "削除に失敗しました");
     } finally {
       setDeleting(false);
     }
   };
 
-  if (!post || !isOpen) return null;
+  if (!post || !isOpen || !mounted) return null;
 
   const display = detail ?? post;
   const imageUrls = collectPostImages(display);
   const hasVideo = Boolean(display.video_url);
   const hasImages = imageUrls.length > 0;
 
-  return (
+  return createPortal(
     <div
-      className="post-detail-overlay fixed inset-0 z-[100] flex min-h-0 flex-col bg-[var(--background)]"
+      className="post-detail-overlay fixed inset-0 z-[200] mx-auto flex min-h-0 max-w-[450px] flex-col bg-[var(--background)] shadow-2xl"
       role="dialog"
       aria-modal="true"
       aria-label="投稿詳細"
@@ -339,24 +353,51 @@ export function PostDetailSheet({
 
           {onDeleted && (
             <div className="mt-6 px-1">
-              <button
-                type="button"
-                onClick={() => void handleDelete()}
-                disabled={deleting}
-                className="w-full rounded-full border border-rose-500/30 py-2.5 text-sm text-rose-400 transition hover:bg-rose-950/20 disabled:opacity-50"
-              >
-                {deleting ? "削除中…" : "投稿を削除"}
-              </button>
+              {confirmingDelete ? (
+                <div className="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-center">
+                  <p className="text-xs font-medium text-rose-800">
+                    この投稿を削除しますか？元に戻せません。
+                  </p>
+                  <div className="mt-3 flex gap-2">
+                    <button
+                      type="button"
+                      disabled={deleting}
+                      onClick={() => setConfirmingDelete(false)}
+                      className="flex-1 rounded-full border border-zinc-200 bg-white py-2 text-xs font-semibold text-zinc-700"
+                    >
+                      キャンセル
+                    </button>
+                    <button
+                      type="button"
+                      disabled={deleting}
+                      onClick={() => void handleDelete()}
+                      className="flex-1 rounded-full bg-rose-600 py-2 text-xs font-semibold text-white disabled:opacity-50"
+                    >
+                      {deleting ? "削除中…" : "削除する"}
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmingDelete(true)}
+                  disabled={deleting}
+                  className="w-full rounded-full border border-rose-200 bg-rose-50 py-2.5 text-sm font-medium text-rose-700 transition hover:bg-rose-100 disabled:opacity-50"
+                >
+                  投稿を削除
+                </button>
+              )}
             </div>
           )}
 
           {error && (
-            <p className="mt-4 rounded-xl border border-rose-500/30 bg-rose-950/30 px-3 py-2 text-sm text-rose-300">
+            <p className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
               {error}
             </p>
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

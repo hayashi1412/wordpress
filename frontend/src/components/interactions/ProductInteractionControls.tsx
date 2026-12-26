@@ -75,21 +75,66 @@ export function useProductInteraction({
     }
   };
 
+  const copyTextFallback = (text: string): boolean => {
+    try {
+      const textarea = document.createElement("textarea");
+      textarea.value = text;
+      textarea.setAttribute("readonly", "");
+      textarea.style.position = "fixed";
+      textarea.style.left = "-9999px";
+      document.body.appendChild(textarea);
+      textarea.select();
+      const ok = document.execCommand("copy");
+      document.body.removeChild(textarea);
+      return ok;
+    } catch {
+      return false;
+    }
+  };
+
   const handleShare = async (e?: React.MouseEvent) => {
     e?.stopPropagation();
     const url = `${window.location.origin}/product/${productId}`;
+    let shared = false;
     try {
-      if (navigator.share) {
+      if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
         await navigator.share({ title: productName ?? "商品", url });
-      } else {
-        await navigator.clipboard.writeText(url);
-        showToast("リンクをコピーしました");
+        showToast("シェアしました");
+        shared = true;
       }
-      const shareCount = await recordProductShare(productId);
-      setStats((prev) => ({ ...prev, share_count: shareCount }));
     } catch (err) {
-      if (err instanceof Error && err.name !== "AbortError") {
-        showToast(err.message);
+      if (err instanceof Error && err.name === "AbortError") {
+        return;
+      }
+    }
+
+    if (!shared) {
+      try {
+        if (navigator.clipboard && window.isSecureContext) {
+          await navigator.clipboard.writeText(url);
+          showToast("リンクをコピーしました");
+          shared = true;
+        }
+      } catch {
+        /* fallback below */
+      }
+    }
+
+    if (!shared) {
+      if (copyTextFallback(url)) {
+        showToast("リンクをコピーしました");
+        shared = true;
+      } else {
+        showToast("URLをコピーできませんでした");
+      }
+    }
+
+    if (shared) {
+      try {
+        const shareCount = await recordProductShare(productId);
+        setStats((prev) => ({ ...prev, share_count: shareCount }));
+      } catch {
+        /* ignore analytics failure */
       }
     }
   };
@@ -157,7 +202,7 @@ function IconShare({ size = 20 }: { size?: number }) {
 }
 
 const RAIL_BUTTON_CLASS =
-  "pointer-events-auto flex h-11 w-11 flex-col items-center justify-center rounded-full border border-zinc-200 bg-white/10 text-zinc-900 shadow-lg shadow-black/30 backdrop-blur-md transition hover:scale-105 hover:bg-white/20 active:scale-95";
+  "pointer-events-auto flex h-11 w-11 flex-col items-center justify-center rounded-full border border-white/25 bg-black/35 text-white shadow-lg shadow-black/30 backdrop-blur-md transition hover:scale-105 hover:bg-black/50 active:scale-95";
 
 interface ProductInteractionControlsProps {
   productId: number;
@@ -208,13 +253,17 @@ export function ProductInteractionControls({
         >
           <IconShare size={17} />
           {showShareCount && (
-            <span className="mt-0.5 text-[8px] font-semibold tabular-nums text-zinc-500">
+            <span className="mt-0.5 text-[8px] font-semibold tabular-nums text-white/90">
               {formatCount(stats.share_count)}
             </span>
           )}
         </button>
         {toast && (
-          <p className="pointer-events-none rounded-full border border-zinc-200 bg-black/60 px-3 py-1 text-[10px] text-zinc-900 backdrop-blur-md">
+          <p
+            role="status"
+            aria-live="polite"
+            className="pointer-events-none fixed bottom-28 left-1/2 z-[150] -translate-x-1/2 whitespace-nowrap rounded-full border border-white/15 bg-zinc-900/90 px-4 py-2 text-xs font-medium text-white shadow-xl"
+          >
             {toast}
           </p>
         )}
@@ -263,7 +312,15 @@ export function ProductInteractionControls({
           <span className="tabular-nums text-zinc-500">{formatCount(stats.share_count)}</span>
         )}
       </button>
-      {toast && <span className="text-xs text-zinc-400">{toast}</span>}
+      {toast && (
+        <span
+          role="status"
+          aria-live="polite"
+          className="rounded-full bg-zinc-900/90 px-3 py-1 text-xs font-medium text-white"
+        >
+          {toast}
+        </span>
+      )}
     </div>
   );
 }

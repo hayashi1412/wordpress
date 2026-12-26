@@ -163,25 +163,34 @@ class WordPressJWTClient:
 
     def get_current_user(self, token: str) -> dict[str, Any]:
         """JWT で認証済みユーザーの情報（roles 含む）を取得"""
-        url = f"{self.base_url}/wp-json/wp/v2/users/me?context=edit"
-        try:
-            response = self._client().get(
-                url,
-                headers={"Authorization": f"Bearer {token}", "Accept": "application/json"},
-                follow_redirects=False,
-            )
-        except httpx.RequestError as exc:
-            raise HTTPException(
-                status_code=status.HTTP_502_BAD_GATEWAY,
-                detail=f"WordPress ユーザー情報の取得に失敗しました: {exc}",
-            ) from exc
+        headers = {"Authorization": f"Bearer {token}", "Accept": "application/json"}
+        response: httpx.Response | None = None
+        for context in ("edit", "view"):
+            url = f"{self.base_url}/wp-json/wp/v2/users/me?context={context}"
+            try:
+                response = self._client().get(
+                    url,
+                    headers=headers,
+                    follow_redirects=False,
+                )
+            except httpx.RequestError as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_502_BAD_GATEWAY,
+                    detail=f"WordPress ユーザー情報の取得に失敗しました: {exc}",
+                ) from exc
 
-        if response.status_code in {301, 302, 303, 307, 308}:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="ログインの有効期限が切れました。再度ログインしてください。",
-            )
+            if response.status_code in {301, 302, 303, 307, 308}:
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="ログインの有効期限が切れました。再度ログインしてください。",
+                )
 
+            if response.status_code == 403 and context == "edit":
+                # subscriber / customer など edit_posts 権限がない一般ユーザー向けフォールバック
+                continue
+            break
+
+        assert response is not None
         if response.status_code >= 400:
             detail = self._extract_error_message(response)
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=detail)

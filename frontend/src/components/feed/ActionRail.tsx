@@ -232,7 +232,11 @@ export function ActionRail({ product, isActive = true }: ActionRailProps) {
 
       {toast && (
 
-        <p className="pointer-events-none rounded-full border border-zinc-200 bg-black/60 px-3 py-1 text-[10px] text-zinc-100 backdrop-blur-md">
+        <p
+          role="status"
+          aria-live="polite"
+          className="pointer-events-none fixed bottom-28 left-1/2 z-[150] -translate-x-1/2 whitespace-nowrap rounded-full border border-white/15 bg-zinc-900/90 px-4 py-2 text-xs font-medium text-white shadow-xl"
+        >
 
           {toast}
 

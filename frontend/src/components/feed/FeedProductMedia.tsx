@@ -38,6 +38,8 @@ export function FeedProductMedia({
   const videoSrc =
     product.video_url && isVideoUrl(product.video_url) ? product.video_url : null;
   const [internalImageIndex, setInternalImageIndex] = useState(0);
+  const [failedSrcs, setFailedSrcs] = useState<Set<string>>(() => new Set());
+  const [retryToken, setRetryToken] = useState(0);
   const containerRef = useRef<HTMLDivElement>(null);
   const [slideWidth, setSlideWidth] = useState(0);
   const carouselX = useMotionValue(0);
@@ -79,7 +81,58 @@ export function FeedProductMedia({
 
   useEffect(() => {
     if (!isControlled) setInternalImageIndex(0);
+    setFailedSrcs(new Set());
   }, [isControlled, product.id]);
+
+  const markImageFailed = useCallback((src: string) => {
+    setFailedSrcs((prev) => {
+      if (prev.has(src)) return prev;
+      const next = new Set(prev);
+      next.add(src);
+      return next;
+    });
+  }, []);
+
+  const retryImage = useCallback((e: React.MouseEvent, src: string) => {
+    e.stopPropagation();
+    setFailedSrcs((prev) => {
+      if (!prev.has(src)) return prev;
+      const next = new Set(prev);
+      next.delete(src);
+      return next;
+    });
+    setRetryToken((t) => t + 1);
+  }, []);
+
+  const renderFeedImage = (src: string, alt: string, className: string) => {
+    if (failedSrcs.has(src)) {
+      return (
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-zinc-900 px-6 text-center">
+          <p className="text-xs text-zinc-300">画像を読み込めませんでした</p>
+          <button
+            type="button"
+            onClick={(e) => retryImage(e, src)}
+            className="pointer-events-auto rounded-full border border-[#C9A962]/50 bg-[#C9A962]/20 px-4 py-1.5 text-xs font-semibold text-[#E8D5A3]"
+          >
+            再試行
+          </button>
+        </div>
+      );
+    }
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        key={`${src}-${retryToken}`}
+        src={src}
+        alt={alt}
+        loading={isActive ? "eager" : "lazy"}
+        decoding="async"
+        onError={() => markImageFailed(src)}
+        className={className}
+        draggable={false}
+      />
+    );
+  };
 
   useEffect(() => {
     carouselX.set(0);
@@ -352,18 +405,16 @@ export function FeedProductMedia({
           {displayImages.map((src, i) => (
             <div
               key={`${product.id}-${i}-${src}`}
-              className="relative h-full shrink-0"
+              className="relative h-full shrink-0 bg-zinc-900"
               style={{ width: slideWidth }}
             >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={src}
-                alt={`${product.name} ${i + 1}`}
-                className={`absolute inset-0 h-full w-full object-cover object-center ${
+              {renderFeedImage(
+                src,
+                `${product.name} ${i + 1}`,
+                `absolute inset-0 h-full w-full object-cover object-center ${
                   isActive ? "opacity-100" : "opacity-80"
-                }`}
-                draggable={false}
-              />
+                }`
+              )}
             </div>
           ))}
         </motion.div>
@@ -375,17 +426,15 @@ export function FeedProductMedia({
   if (useDeckCarousel) {
     return (
       <div ref={containerRef} className="feed-media-fill overflow-hidden" role="presentation">
-        {currentImage ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={currentImage}
-            alt={product.name}
-            className={`absolute inset-0 h-full w-full object-cover object-center ${
-              isActive ? "opacity-100" : "opacity-80"
-            }`}
-            draggable={false}
-          />
-        ) : null}
+        {currentImage
+          ? renderFeedImage(
+              currentImage,
+              product.name,
+              `absolute inset-0 h-full w-full object-cover object-center ${
+                isActive ? "opacity-100" : "opacity-80"
+              }`
+            )
+          : null}
         {renderDots()}
       </div>
     );
@@ -406,18 +455,16 @@ export function FeedProductMedia({
         }}
       >
         {currentImage ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={currentImage}
-            alt={product.name}
-            className={`absolute inset-0 h-full w-full object-cover object-center transition-opacity duration-500 ${
+          renderFeedImage(
+            currentImage,
+            product.name,
+            `absolute inset-0 h-full w-full object-cover object-center transition-opacity duration-500 ${
               isActive ? "opacity-100" : "opacity-80"
-            }`}
-            draggable={false}
-          />
+            }`
+          )
         ) : (
-          <div className="absolute inset-0 flex items-center justify-center bg-zinc-950 text-xs text-zinc-500">
-            No media
+          <div className="absolute inset-0 flex items-center justify-center bg-zinc-900 text-xs text-zinc-400">
+            画像がありません
           </div>
         )}
         {renderDots()}
@@ -435,18 +482,16 @@ export function FeedProductMedia({
       role="presentation"
     >
       {currentImage ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={currentImage}
-          alt={product.name}
-          className={`absolute inset-0 h-full w-full object-cover object-center transition-opacity duration-500 ${
+        renderFeedImage(
+          currentImage,
+          product.name,
+          `absolute inset-0 h-full w-full object-cover object-center transition-opacity duration-500 ${
             isActive ? "opacity-100" : "opacity-80"
-          }`}
-          draggable={false}
-        />
+          }`
+        )
       ) : (
-        <div className="absolute inset-0 flex items-center justify-center bg-zinc-950 text-xs text-zinc-500">
-          No media
+        <div className="absolute inset-0 flex items-center justify-center bg-zinc-900 text-xs text-zinc-400">
+          画像がありません
         </div>
       )}
       {renderDots()}

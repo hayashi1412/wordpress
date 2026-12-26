@@ -66,10 +66,38 @@ def _handle_checkout_completed(session: stripe.checkout.Session) -> StripeWebhoo
         )
 
     customer_email: str | None = None
-    if session.customer_details and session.customer_details.email:
-        customer_email = session.customer_details.email
-    elif session.customer_email:
+    customer_phone: str | None = None
+    if session.customer_details:
+        customer_email = session.customer_details.email or None
+        customer_phone = getattr(session.customer_details, "phone", None) or None
+    if not customer_email and session.customer_email:
         customer_email = session.customer_email
+
+    shipping_info: dict[str, str] | None = None
+    raw_shipping = getattr(session, "shipping_details", None)
+    if not raw_shipping:
+        collected = getattr(session, "collected_information", None)
+        if collected:
+            raw_shipping = getattr(collected, "shipping_details", None)
+    if raw_shipping:
+        addr = getattr(raw_shipping, "address", None)
+        name = (getattr(raw_shipping, "name", None) or "").strip()
+        if addr:
+            parts = name.split(None, 1)
+            first_name = parts[0] if parts else name
+            last_name = parts[1] if len(parts) > 1 else ""
+            shipping_info = {
+                "first_name": first_name,
+                "last_name": last_name,
+                "address_1": str(getattr(addr, "line1", None) or ""),
+                "address_2": str(getattr(addr, "line2", None) or ""),
+                "city": str(getattr(addr, "city", None) or ""),
+                "state": str(getattr(addr, "state", None) or ""),
+                "postcode": str(getattr(addr, "postal_code", None) or ""),
+                "country": str(getattr(addr, "country", None) or "JP"),
+            }
+            if customer_phone:
+                shipping_info["phone"] = customer_phone
 
     payment_intent = (
         session.payment_intent
@@ -87,6 +115,8 @@ def _handle_checkout_completed(session: stripe.checkout.Session) -> StripeWebhoo
             quantity=quantity,
             stripe_session_id=session_id,
             customer_email=customer_email,
+            customer_phone=customer_phone,
+            shipping_address=shipping_info,
             stripe_payment_intent=payment_intent,
             order_status=order_status,
         )

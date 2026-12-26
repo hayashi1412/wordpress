@@ -62,6 +62,13 @@ export function ProductListingForm({ editId, copyId }: ProductListingFormProps) 
   const [hasToken, setHasToken] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const mediaItemsRef = useRef(mediaItems);
+  const messageRef = useRef<HTMLParagraphElement>(null);
+
+  useEffect(() => {
+    if (message && messageRef.current) {
+      messageRef.current.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+  }, [message]);
 
   useEffect(() => {
     setHasToken(!!getToken());
@@ -270,12 +277,16 @@ export function ProductListingForm({ editId, copyId }: ProductListingFormProps) 
     const hasMedia = mediaItems.length > 0 || existingImageUrls.length > 0;
 
     if (mode === "publish") {
-      if (!titleTrim || !descTrim || !priceNum || priceNum <= 0) {
-        setMessage({ type: "err", text: "商品名・価格・説明を入力してください" });
-        return null;
-      }
-      if (childCategoryId === "") {
-        setMessage({ type: "err", text: "カテゴリーを選択してください" });
+      const missing: string[] = [];
+      if (!titleTrim) missing.push("商品名");
+      if (!priceNum || priceNum <= 0) missing.push("価格（1円以上）");
+      if (!descTrim) missing.push("商品説明");
+      if (childCategoryId === "") missing.push("カテゴリー");
+      if (missing.length > 0) {
+        setMessage({
+          type: "err",
+          text: `未入力・未選択の項目があります: ${missing.join("、")}`,
+        });
         return null;
       }
     } else {
@@ -412,17 +423,24 @@ export function ProductListingForm({ editId, copyId }: ProductListingFormProps) 
     );
   }
 
+  if (!hasToken) {
+    return (
+      <div className="flex flex-col items-center gap-4 rounded-2xl border border-zinc-200 bg-white px-6 py-12 text-center shadow-sm">
+        <p className="text-sm font-medium leading-relaxed text-zinc-800">
+          商品を出品・下書き保存するにはログインが必要です。
+        </p>
+        <Link
+          href="/account"
+          className="inline-flex items-center justify-center rounded-full border border-[#C9A962]/50 bg-[#C9A962]/20 px-6 py-2.5 text-sm font-semibold text-[#8B6D21] transition hover:bg-[#C9A962]/30"
+        >
+          ログイン・新規登録へ
+        </Link>
+      </div>
+    );
+  }
+
   return (
-    <form onSubmit={handlePublish} className="space-y-6">
-      {!hasToken && (
-        <div className="glass-panel rounded-2xl border-[#C9A962]/30 p-4 text-sm text-zinc-500">
-          出品するには
-          <Link href="/account" className="mx-1 text-[#A88632] underline">
-            ログイン
-          </Link>
-          してください。
-        </div>
-      )}
+    <form onSubmit={handlePublish} noValidate className="space-y-6">
 
       {copySourceId && !editProductId && (
         <p className="rounded-xl border border-[#C9A962]/25 bg-zinc-50 px-4 py-2.5 text-xs text-zinc-400">
@@ -651,10 +669,12 @@ export function ProductListingForm({ editId, copyId }: ProductListingFormProps) 
 
       {message && (
         <p
-          className={`whitespace-pre-wrap break-words rounded-xl px-4 py-3 text-sm ${
+          ref={messageRef}
+          role={message.type === "err" ? "alert" : "status"}
+          className={`whitespace-pre-wrap break-words rounded-xl border px-4 py-3 text-sm font-medium ${
             message.type === "ok"
-              ? "border border-[#C9A962]/30 bg-[#C9A962]/10 text-[#A88632]"
-              : "border border-rose-500/30 bg-rose-950/40 text-rose-300"
+              ? "border-[#C9A962]/40 bg-[#f5f0e6] text-[#8B6D21]"
+              : "border-rose-200 bg-rose-50 text-rose-700"
           }`}
         >
           {message.text}

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { getToken } from "@/lib/auth";
 import { getFeedProducts } from "@/lib/products";
@@ -65,9 +66,17 @@ export function HomeFeedClient({ initialProducts, total }: HomeFeedClientProps) 
           <p className="text-sm text-zinc-500">読み込み中…</p>
         </div>
       ) : error && products.length === 0 ? (
-        <div className="absolute inset-0 z-10 flex items-center justify-center px-6 pb-24 text-center">
-          <div className="glass-panel rounded-2xl px-6 py-8">
-            <p className="text-sm leading-relaxed text-zinc-300">{error}</p>
+        <div className="absolute inset-0 z-10 flex items-center justify-center bg-zinc-50 px-6 pb-24 text-center">
+          <div className="w-full max-w-xs rounded-2xl border border-zinc-200/80 bg-white px-6 py-8 shadow-sm">
+            <p className="text-sm font-medium leading-relaxed text-zinc-800">{error}</p>
+            {!getToken() && (
+              <Link
+                href="/account"
+                className="mt-5 inline-flex items-center justify-center rounded-full border border-[#C9A962]/50 bg-[#C9A962]/20 px-6 py-2.5 text-sm font-semibold text-[#8B6D21] transition hover:bg-[#C9A962]/30"
+              >
+                ログインへ
+              </Link>
+            )}
           </div>
         </div>
       ) : (

@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -158,7 +158,7 @@ export function ProductDetailClient({ initialProduct }: ProductDetailClientProps
         type="button"
         disabled={loading !== null || !product.in_stock}
         onClick={handleBuyNow}
-        className="w-full rounded-full border border-[#C9A962]/50 bg-[#C9A962]/30 py-3 text-sm font-bold text-[#A88632] transition hover:bg-[#C9A962]/40 active:scale-[0.98] disabled:opacity-50"
+        className="flex min-h-[2.75rem] w-full items-center justify-center rounded-full border border-[#C9A962]/55 bg-[#C9A962]/25 px-4 py-3 text-sm font-bold leading-snug text-[#8B6D21] transition hover:bg-[#C9A962]/35 active:scale-[0.98] disabled:opacity-50"
       >
         {loading === "buy" ? "Stripeへ移動中…" : "今すぐ購入"}
       </button>
@@ -167,7 +167,7 @@ export function ProductDetailClient({ initialProduct }: ProductDetailClientProps
           type="button"
           disabled={loading !== null}
           onClick={handleGift}
-          className="glass-panel rounded-full py-2.5 text-xs font-semibold text-zinc-900 transition hover:bg-zinc-100 active:scale-[0.98] disabled:opacity-50"
+          className="flex min-h-[2.5rem] items-center justify-center rounded-full border border-zinc-200 bg-white/95 px-3 py-2.5 text-xs font-semibold leading-snug text-zinc-900 shadow-sm transition hover:bg-zinc-50 active:scale-[0.98] disabled:opacity-50"
         >
           ギフト
         </button>
@@ -175,7 +175,7 @@ export function ProductDetailClient({ initialProduct }: ProductDetailClientProps
           type="button"
           disabled={loading !== null}
           onClick={handleAddToCart}
-          className="glass-panel rounded-full py-2.5 text-xs font-semibold text-zinc-900 transition hover:bg-zinc-100 active:scale-[0.98] disabled:opacity-50"
+          className="flex min-h-[2.5rem] items-center justify-center rounded-full border border-zinc-200 bg-white/95 px-3 py-2.5 text-xs font-semibold leading-snug text-zinc-900 shadow-sm transition hover:bg-zinc-50 active:scale-[0.98] disabled:opacity-50"
         >
           {loading === "cart" ? "追加中…" : "カートに追加"}
         </button>
@@ -277,18 +277,65 @@ export function ProductDetailClient({ initialProduct }: ProductDetailClientProps
 
         {activeTab === "details" && (
           <div className="space-y-5">
-            <OptionPills
-              label="カラー"
-              options={product.colors}
-              selected={selection.color}
-              onSelect={(color) => setSelection((prev) => ({ ...prev, color }))}
-            />
-            <OptionPills
-              label="サイズ"
-              options={product.sizes}
-              selected={selection.size}
-              onSelect={(size) => setSelection((prev) => ({ ...prev, size }))}
-            />
+            {product.colors.length > 0 && (
+              <OptionPills
+                label="カラー"
+                options={product.colors}
+                selected={selection.color}
+                onSelect={(color) => setSelection((prev) => ({ ...prev, color }))}
+              />
+            )}
+            {product.sizes.length > 0 && (
+              <OptionPills
+                label="サイズ"
+                options={product.sizes}
+                selected={selection.size}
+                onSelect={(size) => setSelection((prev) => ({ ...prev, size }))}
+              />
+            )}
+            <dl className="divide-y divide-zinc-200/70 rounded-2xl border border-zinc-200/80 bg-white/90 px-4 py-1 text-sm shadow-sm">
+              {product.category && (
+                <div className="flex items-center justify-between gap-4 py-3">
+                  <dt className="shrink-0 text-xs text-zinc-500">カテゴリー</dt>
+                  <dd className="text-right font-medium text-zinc-900">
+                    <Link
+                      href={categoryExplorePath(product.category)}
+                      className="text-[#A88632] hover:underline"
+                    >
+                      {product.category}
+                    </Link>
+                  </dd>
+                </div>
+              )}
+              <div className="flex items-center justify-between gap-4 py-3">
+                <dt className="shrink-0 text-xs text-zinc-500">在庫状況</dt>
+                <dd className="text-right font-medium text-zinc-900">
+                  {product.in_stock ? "在庫あり" : "在庫切れ"}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between gap-4 py-3">
+                <dt className="shrink-0 text-xs text-zinc-500">送料</dt>
+                <dd className="text-right font-medium text-zinc-900">
+                  {formatShippingFeeLabel(product.shipping_fee)}
+                </dd>
+              </div>
+              {(product.tags ?? []).length > 0 && (
+                <div className="py-3">
+                  <dt className="mb-2 text-xs text-zinc-500">タグ</dt>
+                  <dd className="flex flex-wrap gap-2">
+                    {(product.tags ?? []).map((tag) => (
+                      <Link
+                        key={tag}
+                        href={tagExplorePath(tag)}
+                        className="rounded-full border border-[#C9A962]/30 bg-[#f5f0e6] px-3 py-1 text-xs text-[#8B6D21] transition hover:border-[#C9A962]/60"
+                      >
+                        {formatTagLabel(tag)}
+                      </Link>
+                    ))}
+                  </dd>
+                </div>
+              )}
+            </dl>
           </div>
         )}
 
@@ -303,8 +350,8 @@ export function ProductDetailClient({ initialProduct }: ProductDetailClientProps
           <p
             className={`mt-5 whitespace-pre-wrap break-words rounded-xl px-3 py-2 text-center text-sm ${
               message.type === "ok"
-                ? "border border-[#C9A962]/30 bg-[#C9A962]/10 text-[#A88632]"
-                : "border border-rose-500/30 bg-rose-950/40 text-rose-300"
+                ? "border border-[#C9A962]/30 bg-[#C9A962]/10 text-[#8B6D21]"
+                : "border border-rose-200 bg-rose-50 text-rose-700"
             }`}
           >
             {message.text}

@@ -20,7 +20,7 @@ from app.schemas.creator_post import (
     CreatePostCommentRequest,
     TogglePostLikeResponse,
 )
-from app.services import creator_post_service
+from app.services import creator_post_interaction_service, creator_post_service
 from app.services.product_catalog import catalog
 from app.services.wordpress_media_client import IMAGE_TYPES, VIDEO_TYPES, WordPressMediaClient
 
@@ -186,7 +186,6 @@ async def create_post(
 
     upload_files = [f for f in files if f and f.filename]
     caption_clean = caption.strip()
-    theme_clean = _parse_post_theme(theme)
     theme_clean = _parse_post_theme(theme)
     tag_names = _parse_post_tags(tags)
     product_id_clean = _parse_product_id(product_id)

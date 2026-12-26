@@ -16,9 +16,8 @@ BLOCK_END_TAG_RE = re.compile(
     r"</(?:p|div|h[1-6]|li|tr|blockquote|section|article|pre)>", re.I
 )
 
-DEFAULT_COLORS = ["ナチュラル", "ゴールド", "シルバー"]
-DEFAULT_SIZES = ["フリーサイズ"]
-PIERCE_SIZES = ["ピアス", "イヤリング", "樹脂ピアス", "ノンホール樹脂"]
+DEFAULT_COLORS: list[str] = []
+DEFAULT_SIZES: list[str] = []
 
 NEVERS_CATEGORIES = [
     "ピアス",
@@ -184,25 +183,11 @@ def product_has_tag(product: RawProduct, tag: str) -> bool:
 
 
 def build_variations(categories: str | None, tags: str | None) -> tuple[list[str], list[str]]:
-    colors = list(DEFAULT_COLORS)
-    sizes = list(DEFAULT_SIZES)
-    cat = categories or ""
-    tag_str = tags or ""
-
-    if any(k in cat for k in ("ピアス", "イヤリング")):
-        sizes = list(PIERCE_SIZES)
-
-    if tag_str:
-        tag_parts = [
-            t.strip().lstrip("#")
-            for t in tag_str.replace("、", ",").split(",")
-            if t.strip()
-        ]
-        color_candidates = [t for t in tag_parts if len(t) <= 12][:4]
-        if color_candidates:
-            colors = color_candidates
-
-    return colors, sizes
+    """
+    バリエーション（カラー／サイズ）を返す。
+    タグやカテゴリ種別をカラー・サイズ欄へ誤って混入させない。
+    """
+    return list(DEFAULT_COLORS), list(DEFAULT_SIZES)
 
 
 def collect_image_urls(raw: RawProduct) -> list[str]:

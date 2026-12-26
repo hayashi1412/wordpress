@@ -2,7 +2,10 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
+
+const emptySubscribe = () => () => {};
 import { usePurchase } from "@/contexts/PurchaseContext";
 import { usePollWhenVisible } from "@/hooks/usePollWhenVisible";
 import { ProductInteractionControls } from "@/components/interactions/ProductInteractionControls";
@@ -187,7 +190,14 @@ function PostGrid({
   onDelete?: (post: CreatorPost) => void;
 }) {
   const [openMenuId, setOpenMenuId] = useState<number | null>(null);
+  const [confirmPost, setConfirmPost] = useState<CreatorPost | null>(null);
   const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+  const mounted = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false
+  );
 
   useEffect(() => {
     if (openMenuId === null) return;
@@ -196,85 +206,151 @@ function PostGrid({
     return () => document.removeEventListener("click", close);
   }, [openMenuId]);
 
-  const handleDelete = async (post: CreatorPost) => {
-    if (!onDelete || deletingId !== null) return;
-    if (!window.confirm("この投稿を削除しますか？")) return;
-    setDeletingId(post.id);
+  const requestDelete = (post: CreatorPost) => {
+    setOpenMenuId(null);
+    setFeedback(null);
+    setConfirmPost(post);
+  };
+
+  const confirmDelete = async () => {
+    if (!confirmPost || !onDelete || deletingId !== null) return;
+    const target = confirmPost;
+    setDeletingId(target.id);
+    setFeedback(null);
     try {
-      await deleteMyPost(post.id);
-      onDelete(post);
-    } catch {
-      /* エラーは親の再取得に任せる */
+      await deleteMyPost(target.id);
+      setConfirmPost(null);
+      setFeedback({ type: "ok", text: "投稿を削除しました" });
+      onDelete(target);
+    } catch (err) {
+      setConfirmPost(null);
+      setFeedback({
+        type: "err",
+        text: err instanceof Error ? err.message : "投稿の削除に失敗しました",
+      });
     } finally {
       setDeletingId(null);
-      setOpenMenuId(null);
     }
   };
 
-  return (
-    <ul className="profile-grid">
-      {posts.map((post) => {
-        const image = postThumbnail(post);
-        const isVideo = Boolean(post.video_url) && !post.image_urls.length;
-        return (
-          <li key={post.id} className="profile-grid__cell">
-            <button
-              type="button"
-              onClick={() => onSelect(post)}
-              className="block h-full w-full"
-              aria-label={post.caption?.slice(0, 40) || "投稿を見る"}
+  const confirmDialog =
+    confirmPost && mounted
+      ? createPortal(
+          <div className="fixed inset-0 z-[220] flex items-center justify-center bg-black/50 p-4">
+            <div
+              role="alertdialog"
+              aria-modal="true"
+              aria-labelledby="delete-post-title"
+              className="w-full max-w-xs rounded-2xl border border-zinc-200 bg-white p-5 shadow-2xl"
             >
-              {image ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={image} alt={post.caption ?? "投稿"} className="h-full w-full object-cover" />
-              ) : (
-                <div className="flex h-full items-center justify-center bg-zinc-100 p-2 text-center text-[10px] leading-snug text-zinc-500">
-                  {post.caption?.slice(0, 40) || "投稿"}
-                </div>
-              )}
-              {isVideo && (
-                <span className="pointer-events-none absolute left-1.5 top-1.5 rounded bg-black/55 px-1 py-0.5 text-[9px] text-zinc-700">
-                  動画
-                </span>
-              )}
-            </button>
-            {onDelete ? (
-              <div
-                className="profile-grid__menu-wrap"
-                onClick={(e) => e.stopPropagation()}
-              >
+              <h3 id="delete-post-title" className="text-base font-bold text-zinc-900">
+                投稿を削除しますか？
+              </h3>
+              <p className="mt-2 text-xs leading-relaxed text-zinc-500">
+                削除すると元に戻せません。
+              </p>
+              <div className="mt-5 flex gap-2">
                 <button
                   type="button"
-                  className="profile-grid__menu-trigger"
-                  aria-label="投稿メニュー"
-                  aria-expanded={openMenuId === post.id}
-                  aria-haspopup="menu"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setOpenMenuId((id) => (id === post.id ? null : post.id));
-                  }}
+                  disabled={deletingId !== null}
+                  onClick={() => setConfirmPost(null)}
+                  className="flex-1 rounded-full border border-zinc-200 bg-white py-2.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 disabled:opacity-50"
                 >
-                  ⋮
+                  キャンセル
                 </button>
-                {openMenuId === post.id ? (
-                  <div className="profile-grid__menu" role="menu">
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="profile-grid__menu-item"
-                      disabled={deletingId === post.id}
-                      onClick={() => void handleDelete(post)}
-                    >
-                      {deletingId === post.id ? "削除中…" : "削除"}
-                    </button>
-                  </div>
-                ) : null}
+                <button
+                  type="button"
+                  disabled={deletingId !== null}
+                  onClick={() => void confirmDelete()}
+                  className="flex-1 rounded-full bg-rose-600 py-2.5 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
+                >
+                  {deletingId === confirmPost.id ? "削除中…" : "削除する"}
+                </button>
               </div>
-            ) : null}
-          </li>
-        );
-      })}
-    </ul>
+            </div>
+          </div>,
+          document.body
+        )
+      : null;
+
+  return (
+    <>
+      {feedback && (
+        <div
+          className={`mx-[var(--space-page-x)] mb-3 rounded-xl border px-3 py-2 text-xs font-medium ${
+            feedback.type === "ok"
+              ? "border-[#C9A962]/30 bg-[#f5f0e6] text-[#8B6D21]"
+              : "border-rose-200 bg-rose-50 text-rose-700"
+          }`}
+        >
+          {feedback.text}
+        </div>
+      )}
+      <ul className="profile-grid">
+        {posts.map((post) => {
+          const image = postThumbnail(post);
+          const isVideo = Boolean(post.video_url) && !post.image_urls.length;
+          return (
+            <li key={post.id} className="profile-grid__cell">
+              <button
+                type="button"
+                onClick={() => onSelect(post)}
+                className="block h-full w-full"
+                aria-label={post.caption?.slice(0, 40) || "投稿を見る"}
+              >
+                {image ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={image} alt={post.caption ?? "投稿"} className="h-full w-full object-cover" />
+                ) : (
+                  <div className="flex h-full items-center justify-center bg-zinc-100 p-2 text-center text-[10px] leading-snug text-zinc-500">
+                    {post.caption?.slice(0, 40) || "投稿"}
+                  </div>
+                )}
+                {isVideo && (
+                  <span className="pointer-events-none absolute left-1.5 top-1.5 rounded bg-black/65 px-1 py-0.5 text-[9px] text-white">
+                    動画
+                  </span>
+                )}
+              </button>
+              {onDelete ? (
+                <div
+                  className="profile-grid__menu-wrap"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <button
+                    type="button"
+                    className="profile-grid__menu-trigger"
+                    aria-label="投稿メニュー"
+                    aria-expanded={openMenuId === post.id}
+                    aria-haspopup="menu"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setOpenMenuId((id) => (id === post.id ? null : post.id));
+                    }}
+                  >
+                    ⋮
+                  </button>
+                  {openMenuId === post.id ? (
+                    <div className="profile-grid__menu" role="menu">
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="profile-grid__menu-item text-rose-600"
+                        disabled={deletingId === post.id}
+                        onClick={() => requestDelete(post)}
+                      >
+                        {deletingId === post.id ? "削除中…" : "削除する"}
+                      </button>
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
+            </li>
+          );
+        })}
+      </ul>
+      {confirmDialog}
+    </>
   );
 }
 

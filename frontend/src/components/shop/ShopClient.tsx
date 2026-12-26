@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -224,9 +224,6 @@ export function ShopClient({
               >
                 Pick up
               </h2>
-              {loadingMore && (
-                <p className="mt-1 text-xs text-zinc-500">読み込み中…</p>
-              )}
             </div>
             {filterLabel && (
               <button
@@ -256,9 +253,16 @@ export function ShopClient({
             )}
 
             {error && (
-              <p className="glass-panel rounded-xl p-5 text-sm leading-relaxed text-rose-300">
-                {error}
-              </p>
+              <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm leading-relaxed text-rose-700">
+                <span>{error}</span>
+                <button
+                  type="button"
+                  onClick={() => void (products.length > 0 ? loadMore() : loadInitial())}
+                  className="shrink-0 text-xs font-semibold underline"
+                >
+                  再試行
+                </button>
+              </div>
             )}
 
             {!loading && !error && products.length === 0 && (

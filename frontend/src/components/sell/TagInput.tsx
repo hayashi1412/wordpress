@@ -1,6 +1,6 @@
-﻿"use client";
+"use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { filterTagSuggestions, formatTagLabel, getProductTags } from "@/lib/product-tags";
 import type { WCTagItem } from "@/types/product-tag";
 
@@ -22,12 +22,32 @@ export function TagInput({ value, onChange }: TagInputProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
+  const loadTags = useCallback(() => {
+    setLoading(true);
+    setError(null);
+    let timedOut = false;
+    const timer = window.setTimeout(() => {
+      timedOut = true;
+      setLoading(false);
+      setError("タグ候補の読み込みがタイムアウトしました（直接入力できます）");
+    }, 8000);
+
     getProductTags()
-      .then(setAllTags)
-      .catch(() => setError("タグの読み込みに失敗しました"))
-      .finally(() => setLoading(false));
+      .then((rows) => {
+        if (!timedOut) setAllTags(rows);
+      })
+      .catch(() => {
+        if (!timedOut) setError("タグ候補を読み込めませんでした（直接入力できます）");
+      })
+      .finally(() => {
+        window.clearTimeout(timer);
+        if (!timedOut) setLoading(false);
+      });
   }, []);
+
+  useEffect(() => {
+    loadTags();
+  }, [loadTags]);
 
   const suggestions = useMemo(
     () => filterTagSuggestions(allTags, query, value),
@@ -102,19 +122,28 @@ export function TagInput({ value, onChange }: TagInputProps) {
     }
   };
 
-  if (loading) {
-    return <p className="text-sm text-zinc-500">タグを読み込み中…</p>;
-  }
-
-  if (error) {
-    return <p className="text-sm text-rose-300">{error}</p>;
-  }
-
   return (
     <div ref={containerRef} className="relative">
-      <span className="mb-2 block text-xs font-medium tracking-wider text-zinc-400">
-        タグ
-      </span>
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <span className="block text-xs font-medium tracking-wider text-zinc-500">
+          タグ
+        </span>
+        {loading && (
+          <span className="text-[11px] text-zinc-400">候補を取得中…</span>
+        )}
+        {!loading && error && (
+          <button
+            type="button"
+            onClick={loadTags}
+            className="text-[11px] font-medium text-[#A88632] underline"
+          >
+            再読み込み
+          </button>
+        )}
+      </div>
+      {error && (
+        <p className="mb-2 text-[11px] text-zinc-500">{error}</p>
+      )}
 
       {value.length > 0 && (
         <div className="mb-2 flex flex-wrap gap-2">

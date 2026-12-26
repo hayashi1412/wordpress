@@ -12,7 +12,7 @@ POST /api/products/upload
 
 処理フロー:
 
-  1. JWT でログインユーザーを検証（管理者 / ショップ管理者のみ）
+  1. JWT でログインユーザーを検証（一般登録ユーザーを含むログイン済みユーザー）
 
   2. ファイルを WordPress メディア (/wp-json/wp/v2/media) へアップロード
 
@@ -27,6 +27,8 @@ from __future__ import annotations
 
 
 import logging
+
+import time
 
 import traceback
 
@@ -66,9 +68,21 @@ router = APIRouter()
 
 
 
-ALLOWED_UPLOAD_ROLES = {"administrator", "shop_manager"}
-
 MAX_UPLOAD_FILES = 10
+
+_TAXONOMY_CACHE_TTL_SECONDS = 300.0
+_categories_cache: tuple[float, list[WCCategoryItem]] | None = None
+_tags_cache: tuple[float, list[WCTagItem]] | None = None
+
+
+def _require_authenticated_vendor_id(wp_user: dict) -> int:
+    vendor_id = _vendor_id_from_wp_user(wp_user)
+    if vendor_id <= 0:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="ユーザー情報を確認できませんでした。再度ログインしてください。",
+        )
+    return vendor_id
 
 
 def _vendor_id_from_wp_user(wp_user: dict) -> int:
@@ -225,6 +239,10 @@ def _validate_file_type(content_type: str) -> None:
 @router.get("/product-categories", response_model=list[WCCategoryItem])
 def list_product_categories() -> list[WCCategoryItem]:
     """WooCommerce 商品カテゴリー一覧（parent 付き・出品フォーム用）"""
+    global _categories_cache
+    now = time.time()
+    if _categories_cache and now < _categories_cache[0]:
+        return _categories_cache[1]
     wc = _get_wc_client()
     rows = wc.fetch_all_product_categories()
     items: list[WCCategoryItem] = []
@@ -252,14 +270,19 @@ def list_product_categories() -> list[WCCategoryItem]:
                 count=count,
             )
         )
+    _categories_cache = (now + _TAXONOMY_CACHE_TTL_SECONDS, items)
     return items
 
 
 @router.get("/product-tags", response_model=list[WCTagItem])
 def list_product_tags() -> list[WCTagItem]:
     """WooCommerce 商品タグ一覧（出品フォーム用オートコンプリート）"""
+    global _tags_cache
+    now = time.time()
+    if _tags_cache and now < _tags_cache[0]:
+        return _tags_cache[1]
     wc = _get_wc_client()
-    rows = wc.fetch_all_product_tags()
+    rows = wc.fetch_all_product_tags(max_pages=10)
     items: list[WCTagItem] = []
     for row in rows:
         if not isinstance(row, dict):
@@ -281,6 +304,7 @@ def list_product_tags() -> list[WCTagItem]:
                 count=count,
             )
         )
+    _tags_cache = (now + _TAXONOMY_CACHE_TTL_SECONDS, items)
     return items
 
 
@@ -297,8 +321,7 @@ def get_my_listing_draft(
     )
     jwt_client.validate_token(token)
     wp_user = jwt_client.get_current_user(token)
-    WordPressJWTClient.require_upload_role(wp_user, ALLOWED_UPLOAD_ROLES)
-    vendor_id = _vendor_id_from_wp_user(wp_user)
+    vendor_id = _require_authenticated_vendor_id(wp_user)
     wc = _get_wc_client()
     data = _assert_vendor_owns_product(wc, product_id, vendor_id)
 
@@ -351,8 +374,7 @@ def delete_my_listing(
     )
     jwt_client.validate_token(token)
     wp_user = jwt_client.get_current_user(token)
-    WordPressJWTClient.require_upload_role(wp_user, ALLOWED_UPLOAD_ROLES)
-    vendor_id = _vendor_id_from_wp_user(wp_user)
+    vendor_id = _require_authenticated_vendor_id(wp_user)
     wc = _get_wc_client()
     _assert_vendor_owns_product(wc, product_id, vendor_id)
 
@@ -455,7 +477,7 @@ async def upload_product(
 
         wp_user = jwt_client.get_current_user(token)
 
-        WordPressJWTClient.require_upload_role(wp_user, ALLOWED_UPLOAD_ROLES)
+        vendor_user_id = _require_authenticated_vendor_id(wp_user)
 
     except HTTPException:
 
@@ -527,7 +549,7 @@ async def upload_product(
                 detail="カテゴリーを選択してください",
             )
 
-    vendor_user_id = _vendor_id_from_wp_user(wp_user)
+    # vendor_user_id は上で検証済み
 
     media_client = WordPressMediaClient(
 
