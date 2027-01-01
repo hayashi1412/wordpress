@@ -108,20 +108,20 @@ export function GiftCreatePanel({ product, open, onClose }: GiftCreatePanelProps
         role="dialog"
         aria-modal="true"
         aria-labelledby="gift-create-title"
-        className="relative z-10 w-full max-w-md rounded-t-3xl p-5 shadow-2xl liquid-glass sm:rounded-3xl sm:p-6"
+        className="relative z-10 w-full max-w-md rounded-t-3xl border border-zinc-200 bg-white p-5 text-zinc-900 shadow-2xl sm:rounded-3xl sm:p-6"
       >
         <div className="mb-4 flex items-start justify-between gap-3">
           <div>
-            <p className="text-xs font-medium tracking-wider text-[#C9A962]">ソーシャルギフト</p>
+            <p className="text-xs font-semibold tracking-wider text-[#8B6D21]">ソーシャルギフト</p>
             <h2 id="gift-create-title" className="mt-1 text-lg font-bold text-zinc-900">
               {created ? "リンクを共有" : "メッセージ付きで贈る"}
             </h2>
-            <p className="mt-1 text-sm text-zinc-400">{product.name}</p>
+            <p className="mt-1 text-sm text-zinc-700">{product.name}</p>
           </div>
           <button
             type="button"
             onClick={resetAndClose}
-            className="rounded-full border border-zinc-200 px-2.5 py-1 text-sm text-zinc-400"
+            className="rounded-full border border-zinc-300 px-2.5 py-1 text-sm text-zinc-700 transition hover:bg-zinc-100"
             aria-label="閉じる"
           >
             ×
@@ -130,10 +130,10 @@ export function GiftCreatePanel({ product, open, onClose }: GiftCreatePanelProps
 
         {!created ? (
           <>
-            <p className="mb-4 text-sm leading-relaxed text-zinc-400">
+            <p className="mb-4 text-sm leading-relaxed text-zinc-700">
               相手の住所がわからなくても、リンクから配送先を入力してもらえます。任意のメッセージを添えて送れます。
             </p>
-            <label className="mb-1 block text-xs text-zinc-500">メッセージ（任意）</label>
+            <label className="mb-1 block text-xs font-medium text-zinc-700">メッセージ（任意）</label>
             <textarea
               value={message}
               onChange={(e) => setMessage(e.target.value)}
@@ -142,9 +142,9 @@ export function GiftCreatePanel({ product, open, onClose }: GiftCreatePanelProps
               placeholder="お誕生日おめでとう！気に入ってくれたらうれしいです。"
               className="mb-1 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-4 py-3 text-sm text-zinc-900 outline-none focus:border-[#C9A962]/40"
             />
-            <p className="mb-4 text-right text-[10px] text-zinc-500">{message.length}/500</p>
+            <p className="mb-4 text-right text-[10px] text-zinc-600">{message.length}/500</p>
             {error && (
-              <p className="mb-4 rounded-xl border border-rose-500/30 bg-rose-950/30 px-3 py-2 text-sm text-rose-300">
+              <p className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
                 {error}
               </p>
             )}
@@ -152,7 +152,7 @@ export function GiftCreatePanel({ product, open, onClose }: GiftCreatePanelProps
               type="button"
               disabled={loading}
               onClick={() => void handleCreate()}
-              className="w-full rounded-full bg-[#C9A962]/30 py-3.5 text-base font-bold text-[#A88632] disabled:opacity-50"
+              className="w-full rounded-full border border-[#8B6D21] bg-[#C9A962] py-3.5 text-base font-bold text-[#342707] transition hover:bg-[#D8BD76] disabled:opacity-50"
             >
               {loading ? "リンク作成中…" : "🎁 ギフトリンクを作成"}
             </button>
@@ -163,27 +163,27 @@ export function GiftCreatePanel({ product, open, onClose }: GiftCreatePanelProps
               ギフトリンクを作成しました。LINE で送る場合は、開いた画面で送信先を選び、送信ボタンを押してください。
             </div>
             {isLocalUrl && (
-              <p className="mb-3 rounded-xl border border-amber-500/30 bg-amber-950/30 px-3 py-2 text-xs text-amber-200">
+              <p className="mb-3 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
                 リンクが localhost です。相手のスマホからは開けません。本番では .env の FRONTEND_URL
                 を公開 URL に設定してください。
               </p>
             )}
             {lineHint && (
-              <p className="mb-3 rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs text-zinc-400">
+              <p className="mb-3 rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs text-zinc-700">
                 LINE
                 が開きました。トーク相手を選んで、画面下の送信ボタンを押すと届きます（自動送信はされません）。
               </p>
             )}
             {message.trim() || created.message ? (
-              <p className="mb-3 rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm text-zinc-500">
+              <p className="mb-3 whitespace-pre-wrap break-words rounded-xl border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900">
                 {created.message ?? message}
               </p>
             ) : null}
-            <p className="mb-4 break-all rounded-xl border border-zinc-200 bg-zinc-100 px-3 py-2 text-xs text-zinc-400">
+            <p className="mb-4 break-all rounded-xl border border-zinc-200 bg-zinc-100 px-3 py-2 text-xs text-zinc-700">
               {created.claim_url}
             </p>
             {error && (
-              <p className="mb-4 rounded-xl border border-rose-500/30 bg-rose-950/30 px-3 py-2 text-sm text-rose-300">
+              <p className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
                 {error}
               </p>
             )}

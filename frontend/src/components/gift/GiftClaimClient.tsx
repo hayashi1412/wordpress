@@ -147,7 +147,7 @@ export function GiftClaimClient({ token }: GiftClaimClientProps) {
           <h1 className="mt-1 text-xl font-bold text-zinc-900">{preview.product_name}</h1>
           <p className="mt-1 text-lg text-[#C9A962]">¥{preview.product_price.toLocaleString()}</p>
           {preview.message && (
-            <p className="mt-3 rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm text-zinc-500">
+            <p className="mt-3 whitespace-pre-wrap break-words rounded-xl border border-zinc-200 bg-white px-3 py-3 text-sm leading-relaxed text-zinc-900">
               {preview.message}
             </p>
           )}

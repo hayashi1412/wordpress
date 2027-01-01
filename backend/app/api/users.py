@@ -12,7 +12,11 @@ from app.schemas.user_profile import PublicUserLookup, UpdateUserProfileRequest,
 from app.services import user_follow_service, user_profile_service
 from app.services.product_catalog import catalog
 from app.services.wordpress_media_client import IMAGE_TYPES, WordPressMediaClient
-from app.services.wordpress_shop_client import fetch_user_by_nicename, fetch_wordpress_user_avatar
+from app.services.wordpress_shop_client import (
+    fetch_user_by_nicename,
+    fetch_wordpress_user_avatar,
+    fetch_wordpress_user_by_id,
+)
 
 router = APIRouter(prefix="/users", tags=["users"])
 
@@ -31,6 +35,23 @@ def get_user_by_nicename(nicename: str) -> PublicUserLookup:
     user_id = int(user["id"])
     return PublicUserLookup(
         id=user_id,
+        user_nicename=str(user["user_nicename"]),
+        display_name=user.get("display_name"),
+        avatar_url=fetch_wordpress_user_avatar(user_id),
+    )
+
+
+@router.get("/by-id/{user_id}", response_model=PublicUserLookup)
+def get_user_by_id(user_id: int) -> PublicUserLookup:
+    """ユーザー ID から公開プロフィール情報を取得（ショップページ用）"""
+    user = fetch_wordpress_user_by_id(user_id)
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"User not found: {user_id}",
+        )
+    return PublicUserLookup(
+        id=int(user["id"]),
         user_nicename=str(user["user_nicename"]),
         display_name=user.get("display_name"),
         avatar_url=fetch_wordpress_user_avatar(user_id),

@@ -45,12 +45,24 @@ export async function resolveShopUserByNicename(nicename: string): Promise<Resol
   }
 }
 
+export async function resolveShopUserById(userId: number): Promise<ResolvedShopUser | null> {
+  try {
+    return await fetchBackend<ResolvedShopUser>(`/api/users/by-id/${userId}`);
+  } catch {
+    return null;
+  }
+}
+
 export async function resolveShopRoute(raw: string): Promise<{ shopId: number; userNicename?: string } | null> {
   const parsed = parseShopRouteSlug(raw);
   if (!parsed) return null;
 
   if (parsed.kind === "id") {
-    return { shopId: parsed.shopId };
+    const user = await resolveShopUserById(parsed.shopId);
+    return {
+      shopId: parsed.shopId,
+      userNicename: user?.user_nicename,
+    };
   }
 
   const user = await resolveShopUserByNicename(parsed.nicename);

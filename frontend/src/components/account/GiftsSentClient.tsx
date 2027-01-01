@@ -130,7 +130,7 @@ export function GiftsSentClient() {
                 </span>
               </div>
               {item.message ? (
-                <p className="mt-1 line-clamp-2 text-xs text-zinc-400">{item.message}</p>
+                <p className="mt-1 line-clamp-2 text-xs text-zinc-700">{item.message}</p>
               ) : null}
               {item.recipient_name ? (
                 <p className="mt-1 text-xs text-zinc-500">受取人: {item.recipient_name}</p>
